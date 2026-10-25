@@ -42,8 +42,6 @@ yarn-error.log*
 next-env.d.ts
 .neon
 
-# notas locais pra agentes de IA (o guia do projeto é docs/ARQUITETURA.md)
-
 # playwright
 /test-results/
 /playwright-report/
