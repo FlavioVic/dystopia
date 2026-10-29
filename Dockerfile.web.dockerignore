@@ -11,3 +11,5 @@ coverage
 tests
 *.tsbuildinfo
 next-env.d.ts
+
+.uploads
