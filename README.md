@@ -15,7 +15,7 @@ responde (aprovar, recusar, instável, fora do ar) para ver a saga reagir.
 
 ## Destaques
 
-- **Checkout em seis passos atômicos** (estoque, pagamento, cupom,
+- **Checkout em seis passos atômicos** (estoque, cupom, pagamento,
   confirmação, carrinho, aviso), cada um num serviço. Se um falha de vez, os
   anteriores são desfeitos em ordem reversa.
 - **RabbitMQ com outbox transacional**: a mensagem nasce no mesmo commit do
