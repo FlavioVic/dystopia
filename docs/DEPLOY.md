@@ -26,8 +26,10 @@ mês. Então, na demo, ninguém fica de pé, e a fila é consumida **por pull**
 - **a página do pedido**, enquanto está "processando", empurra a fila a cada
   atualização — se o dreno do checkout morrer no meio, ela termina;
 - **o painel de orquestração** reconcilia e drena quando é aberto;
-- **o cron diário** (`vercel.json` → `/api/cron/fila`, protegido por
-  `CRON_SECRET`) é a rede de segurança para o que nenhum request empurrou.
+- **o agendador** (`/api/cron/fila`, protegido por `CRON_SECRET`) é a rede
+  de segurança para o que nenhum request empurrou: o GitHub Actions chama de
+  hora em hora (passo 4) e a Vercel uma vez por dia (`vercel.json`), caso o
+  agendador do GitHub pare.
 
 O desenho não muda: o pedido continua nascendo com a mensagem na mesma
 transação (outbox), pagamentos continua falando por mensagem (fila
@@ -122,6 +124,9 @@ desligar a flag.
    - `ALLOW_CHECKOUT_SIMULATION` = `1` — liga o **modo demonstração** no
      checkout (ver abaixo)
    - Opcionais (sem elas, cartão e e-mail são simulados):
+     - `SITE_URL` — só com domínio próprio. Sem ela, os links absolutos
+       (canonical, sitemap, e-mails) usam o domínio de produção que a Vercel
+       informa (`VERCEL_PROJECT_PRODUCTION_URL`).
      - `STRIPE_PUBLISHABLE_KEY` + `STRIPE_SECRET_KEY` — chaves de **teste**
        (`pk_test_…`/`sk_test_…`). Com o worker embutido, pagamentos roda no
        mesmo runtime do app, então a secreta vai para Vercel também — por isso
@@ -135,6 +140,9 @@ desligar a flag.
      - `SERVICE_ALERT_TO` — quem recebe o aviso de cada pedido de orçamento
        (gravado na mesma transação do pedido e entregue pela fila
        `notifications`).
+     - `OPS_ALERT_TO` — quem recebe o e-mail de **alerta crítico** da
+       operação (passo 4). Sem ela, vai para o `SERVICE_ALERT_TO`; sem
+       nenhuma das duas, o alerta fica só no painel.
      - **Fotos pelo painel** (galeria do produto): aba *Storage* do projeto →
        *Create* → **Blob**, acesso **público**, ligado ao projeto em
        Production. A Vercel cria `BLOB_READ_WRITE_TOKEN` sozinha; Redeploy.
@@ -167,6 +175,70 @@ cobrança real (chave de produção), a flag sai: cliente não pode escolher o
 resultado da própria cobrança. Os modos "instável" e "fora do ar" dependem de
 alguém consumir a fila (o retry volta por ela): o worker de pé ou, na demo, o
 embutido.
+
+## 4. Agendador da fila e alerta por e-mail (GitHub Actions)
+
+O cron da Vercel no plano Hobby roda **uma vez por dia**. Sem worker de pé, um
+retry que volta da fila de espera depois do fim do request (ou o que um
+executor deixou no meio) podia esperar até 24 h. O workflow
+`.github/workflows/cron-fila.yml` chama `GET /api/cron/fila` **de hora em
+hora** (no minuto 23: a virada da hora é quando o GitHub mais atrasa e às
+vezes descarta execução agendada) com o mesmo `CRON_SECRET` da Vercel. O cron
+diário da Vercel continua, como reserva.
+
+**Configurar** (GitHub → *Settings → Secrets and variables → Actions*):
+
+| Onde | Nome | Valor |
+|---|---|---|
+| Secrets | `CRON_SECRET` | **o mesmo** valor da variável da Vercel |
+| Variables (opcional) | `PRODUCTION_URL` | só com domínio próprio; o padrão é `https://dystopia-fv.vercel.app` |
+
+Não tem o valor guardado? Gere outro (`openssl rand -base64 32`), troque na
+Vercel (Redeploy) e grave o mesmo no GitHub. Sem o secret, o job avisa e sai
+verde. Segredo diferente do da Vercel: o job falha com a mensagem dizendo
+isso. Para testar na hora: *Actions → Cron da fila → Run workflow*; o resumo
+do job mostra o que a fila fez e os alertas.
+
+**Por que de hora em hora (e não a cada 30 min): a conta do Neon.** O plano
+Free dá **100 horas de computação (CU-h) por projeto por mês**; o banco
+roda com 0,25 CU e dorme depois de **5 min** sem uso (fixo no Free). Cada
+chamada com o banco dormindo custa, no pior caso, ~1 min de trabalho + 5 min
+até dormir de novo = 6 min × 0,25 CU = **0,025 CU-h**:
+
+| Intervalo | Chamadas/mês | Pior caso | Da cota |
+|---|---|---|---|
+| 60 min (escolhido) | 720 | 18 CU-h | 18% |
+| 30 min | 1.440 | 36 CU-h | 36% |
+| banco sempre acordado (referência: worker de pé) | — | ~182 CU-h | estoura no 16º dia |
+
+"Pior caso" porque visita que acorda o banco na mesma janela divide o custo.
+Acabou a cota, o Neon **suspende o banco até o mês virar** — o site para. Sem
+ver daqui o consumo atual, fica o intervalo que deixa mais de 80 CU-h para o
+tráfego de verdade. Se *Neon → Usage* mostrar folga (abaixo de ~40 CU-h no
+mês), trocar para `"23,53 * * * *"` (30 min) custa no máximo +18 CU-h. O
+GitHub Actions não cobra (repositório público).
+
+**O GitHub desliga o agendamento** de repositório público sem atividade por
+**60 dias**. Aí só sobra o cron diário da Vercel. Repositório que recebe
+commits não chega lá; se chegar (o workflow aparece como *disabled* em
+*Actions*), religue em *Actions → Cron da fila → Enable workflow* (ou
+`gh workflow enable cron-fila.yml`).
+
+**Alerta por e-mail.** A mesma chamada confere os alertas do painel de
+orquestração (`src/lib/observability.ts`). Os **críticos** — saga parada
+depois do pagamento, compensação que falhou, passo remoto sem resposta,
+mensagem na DLQ, RabbitMQ ou banco de outbox fora — viram um e-mail para
+`OPS_ALERT_TO` (ou `SERVICE_ALERT_TO`), pela outbox, como os outros e-mails.
+**No máximo um por tipo de alerta por dia** (dia de Brasília): a chave de
+deduplicação da notificação leva o tipo e o dia, então rodar de hora em
+hora, ou duas chamadas juntas, não repete. Enquanto o problema continuar, o
+aviso volta no dia seguinte (saga parada lembra por até 7 dias). Os avisos
+(outbox atrasada, saga sem progresso) ficam só no painel: a reconciliação
+costuma resolver. Sem `RESEND_API_KEY` a entrega é simulada (aparece só na
+lista de notificações do painel); no modo sandbox vai para o
+`EMAIL_REDIRECT_TO`. Limite: o e-mail passa pelo RabbitMQ, então o alerta de
+**broker fora** só sai quando ele volta (com a hora em que foi detectado);
+na hora, ele aparece no resumo do job do GitHub e no painel.
 
 ## Fora da Vercel
 

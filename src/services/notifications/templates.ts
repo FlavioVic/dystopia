@@ -204,6 +204,55 @@ export function serviceRequestAlertEmail(
   return { subject, text, html };
 }
 
+export type OperationalAlertEmailInput = {
+  title: string;
+  detail: string;
+  detectedAt: Date;
+};
+
+/**
+ * Alerta da operação para quem cuida do sistema (saga parada, DLQ, broker
+ * fora…). Mesmo texto do painel de orquestração, que é para onde o botão leva.
+ */
+export function operationalAlertEmail(input: OperationalAlertEmailInput, siteUrl: string = SITE_URL): EmailContent {
+  const subject = `Alerta da operação: ${input.title}`;
+  const panelUrl = `${siteUrl}/admin/orquestracao`;
+  const detectedAt = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(input.detectedAt);
+
+  const text = [
+    `${input.title}.`,
+    "",
+    input.detail,
+    "",
+    `Detectado em ${detectedAt} (horário de Brasília) pelo cron da fila.`,
+    `Painel: ${panelUrl}`,
+    "",
+    "Enquanto o problema continuar, este aviso sai de novo no máximo uma vez por dia.",
+  ].join("\n");
+
+  const html = layout({
+    preheader: input.detail,
+    serial: "Operação",
+    eyebrow: "Operação / Alerta",
+    title: "Alerta da operação.",
+    lead: `${input.title}.`,
+    contentHtml: `${panel("Alerta", chip("Crítico", "signal"), row("Detectado em", escapeHtml(`${detectedAt} (Brasília)`), { first: true }))}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr><td style="padding:16px 20px;border-left:2px solid ${COLOR.signal};background:${COLOR.graphite}">
+  ${label("O que fazer")}
+  <p style="margin:8px 0 0;font-family:${SANS};font-size:14px;line-height:22px;color:${COLOR.bone}">${escapeHtml(input.detail)}</p>
+</td></tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:28px"><tr><td>${button("Abrir o painel", panelUrl)}</td></tr></table>
+<p style="margin:20px 0 0;font-family:${SANS};font-size:13px;line-height:20px;color:${COLOR.muted}">Enquanto o problema continuar, este aviso sai de novo no máximo uma vez por dia.</p>`,
+    siteUrl,
+  });
+
+  return { subject, text, html };
+}
+
 export type PasswordResetEmailInput = {
   name: string;
   /** Link com o token — credencial: este e-mail não é gravado em lugar nenhum. */

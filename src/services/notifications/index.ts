@@ -1,7 +1,7 @@
 /**
  * Serviço de notificação — responsabilidade única: avisar por e-mail (o
  * cliente, na confirmação do pedido; o responsável técnico, a cada pedido de
- * orçamento).
+ * orçamento; quem opera, quando a operação tem alerta crítico).
  *
  * Em duas metades, por causa do outbox:
  * 1. aqui, dentro da transação do passo da saga: grava a notificação
@@ -15,7 +15,7 @@ import { eq } from "drizzle-orm";
 import type { Executor } from "@/db";
 import { notifications } from "@/db/schema";
 import { enqueue } from "@/queue";
-import { orderConfirmationEmail, serviceRequestAlertEmail } from "./templates";
+import { operationalAlertEmail, orderConfirmationEmail, serviceRequestAlertEmail } from "./templates";
 
 /** Fila das entregas de e-mail. */
 export const NOTIFICATIONS_QUEUE = "notifications";
@@ -77,6 +77,42 @@ export async function sendServiceRequestAlert(
     html: email.html,
     correlationId: input.protocol,
     dedupeKey: `service-request-alert:${input.protocol}`,
+  });
+}
+
+export type OperationalAlertInput = {
+  recipient: string;
+  /** Tipo do alerta (o `id` de `lib/observability.ts`): a deduplicação é por tipo e por dia. */
+  alertId: string;
+  /** Dia (AAAA-MM-DD) no fuso de quem recebe. */
+  day: string;
+  title: string;
+  detail: string;
+  detectedAt: Date;
+};
+
+export function operationalAlertDedupeKey(alertId: string, day: string): string {
+  return `ops-alert:${alertId}:${day}`;
+}
+
+/**
+ * Alerta da operação (saga parada, DLQ, broker fora…). No máximo UM por tipo
+ * de alerta por dia: o tipo e o dia estão na dedupe_key, então o cron rodando
+ * de hora em hora — ou duas vezes ao mesmo tempo — não manda outro. Chame
+ * numa transação: notificação gravada ⇔ entrega na fila.
+ */
+export async function sendOperationalAlert(
+  executor: Executor,
+  input: OperationalAlertInput,
+): Promise<{ notificationId: string; duplicate: boolean }> {
+  const email = operationalAlertEmail(input);
+  return record(executor, {
+    recipient: input.recipient,
+    subject: email.subject,
+    body: email.text,
+    html: email.html,
+    correlationId: `ops-alert:${input.alertId}`,
+    dedupeKey: operationalAlertDedupeKey(input.alertId, input.day),
   });
 }
 
