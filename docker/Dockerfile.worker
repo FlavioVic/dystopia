@@ -2,8 +2,9 @@
 #
 # O app web vai para Vercel (serverless, sem processo de longa duração); o
 # worker precisa ficar vivo consumindo o RabbitMQ, então roda como container
-# (Fly.io, Render…). Mesmo repo, mesmo código: só muda o entrypoint. A demo
-# pública dispensa o container: ver INLINE_WORKER em docs/DEPLOY.md.
+# (stack do compose, ECS no ambiente AWS). Mesmo repo, mesmo código: só muda
+# o entrypoint. A demo pública dispensa o container: ver INLINE_WORKER em
+# docs/DEPLOY.md.
 #
 #   docker build -f docker/Dockerfile.worker -t dystopia-worker .
 #   docker run --env-file .env dystopia-worker
@@ -12,8 +13,9 @@ FROM node:24-alpine
 
 WORKDIR /app
 
-# tsx e drizzle-kit são devDependencies, mas o worker roda via tsx e as
-# migrations rodam a partir desta imagem — por isso instala tudo.
+# tsx é devDependency, mas tudo o que roda desta imagem passa por ele: o
+# worker, o processo de pagamentos e a migração/seed (`npm run db:migrate`
+# usa o migrador do drizzle-orm, não o drizzle-kit) — por isso instala tudo.
 COPY package.json package-lock.json ./
 RUN npm ci && npm cache clean --force
 

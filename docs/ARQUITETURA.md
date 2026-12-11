@@ -18,7 +18,7 @@ estoque, pagamento ou fila.
 | `npm test -- <termo>` | Só os arquivos de teste com o termo no nome |
 | `npm run test:unit` | Só os testes que não precisam de banco |
 | `npm run lint` · `npx tsc --noEmit` | Lint e tipos — ambos têm que ficar limpos |
-| `npm run format` · `format:check` | Prettier: `format` escreve, `format:check` confere. Config (`.prettierrc.json` + `.editorconfig`) casa com o estilo atual; a reformatação em massa é um passo isolado, ainda não aplicado |
+| `npm run format` · `format:check` | Prettier: `format` escreve, `format:check` confere. Config em `.prettierrc.json` + `.editorconfig`; o código já está todo formatado (Markdown, migrations, `infra/` e `public/` ficam de fora pelo `.prettierignore`) |
 | `npm run db:generate` → `db:migrate` | Nova migration a partir de `src/db/schema.ts` (`db:migrate` aplica os dois bancos) |
 | `npm run db:generate:payments` | Nova migration do banco de pagamentos (`src/services/payments/schema.ts` → `drizzle-payments/`) |
 | `npm run db:seed` | Repopula o banco de dev (TRUNCATE + inserts) |
@@ -201,10 +201,10 @@ dead-letter-exchange de volta para a de trabalho) e a DLQ `<p>.<fila>.dlq`. `<p>
     mora em `lib/validation/*` (product, review, address, coupon, variant),
     regra pura de cupom em `services/coupons/rules.ts` e conversão de dinheiro
     em `lib/money.ts` (nunca duplique `toCents`).
-12. Toda Server Action de admin chama `ensureAdmin()`. Layout protegido não
-    basta: Server Action é endpoint público. **Admin = papel admin E MFA
-    confirmado** (`isAdmin` em `lib/data/auth.ts`); senha sozinha não abre o
-    painel.
+12. Toda Server Action do painel (`lib/actions/admin.ts`) começa com
+    `ensureAdmin()`. Layout protegido não basta: Server Action é endpoint
+    público. **Admin = papel admin E MFA confirmado** (`isAdmin` em
+    `lib/data/auth.ts`); senha sozinha não abre o painel.
 13. **Sessão é linha no banco** (`sessions`), não token autocontido: quem a
     pessoa é sai de `getCurrentUser()` (sessão + usuário + MFA numa query,
     relida a cada request). Nunca guarde papel ou permissão no cookie. Sessão
@@ -376,8 +376,10 @@ revise o SQL → `npm run db:migrate`. Nunca edite migration já aplicada.
 
 ## Pegadinhas conhecidas
 
-- `next/image` devolve 400 para SVG sem `images.dangerouslyAllowSVG`
-  (já configurado); mudança em `next.config.ts` exige reiniciar o dev server.
+- `next/image` não otimiza SVG: com `src` terminando em `.svg` (as placas
+  técnicas) a imagem sai direto. `images.dangerouslyAllowSVG` fica **desligado
+  de propósito** (`next.config.ts`, `SEGURANCA.md`); não ligue para "consertar"
+  um SVG. Mudança em `next.config.ts` exige reiniciar o dev server.
 - **CSP com nonce** (`src/proxy.ts`, `lib/csp.ts`): todo `<script>` escrito à
   mão precisa de `nonce={nonce}` (lido do header `x-nonce`, como no layout),
   senão o navegador bloqueia. Script carregado por outro script confiável
@@ -413,7 +415,8 @@ revise o SQL → `npm run db:migrate`. Nunca edite migration já aplicada.
 ## Backlog de refinamento
 
 Da revisão de arquitetura (nota 9/10). São refinamentos, não dívida — e cada um
-é um PR próprio, para não poluir diffs em paralelo. Em ordem de retorno:
+é um PR próprio, para não poluir diffs em paralelo. As contagens são de quando
+a revisão foi feita: meça de novo antes de começar. Em ordem de retorno:
 
 - **P1 — separar `src/lib/` por camada.** Hoje a pasta mistura porta de borda
   (`actions/`, `data/`, `assistant/`, `validation/`, `session`, `request-ip`,
@@ -422,8 +425,8 @@ Da revisão de arquitetura (nota 9/10). São refinamentos, não dívida — e ca
   para `src/lib/domain/`. *Blast radius* grande (`order-status` em 14 arquivos,
   `shipping` em 10) e dois invariantes citam caminhos literais (`lib/money.ts`,
   `src/lib/order-status.ts`) — por isso fica isolado.
-- **P2 — quebrar `src/saga/orchestrator.ts`** (881 linhas, 5 papéis: avanço,
-  persistência de passo, reconciliação, respostas remotas, consultas) em
+- **P2 — quebrar `src/saga/orchestrator.ts`** (5 papéis: avanço, persistência
+  de passo, reconciliação, respostas remotas, consultas) em
   `src/saga/orchestrator/*`, mantendo a fronteira e o teste. Maior retorno de
   legibilidade.
 - **P3 — `exactOptionalPropertyTypes: true`** (29 erros em 22 arquivos,
@@ -433,5 +436,5 @@ Da revisão de arquitetura (nota 9/10). São refinamentos, não dívida — e ca
   promover os recorrentes a tokens no `globals.css`. Cosmético.
 - **P5 (opcional) — `noUncheckedIndexedAccess`** (~309 erros): correto, custo
   alto; só com apetite para mutirão.
-- **P6 (opcional) — dividir `schema.ts`** (789 linhas) por domínio: menor
-  retorno, risco com migrations — por último.
+- **P6 (opcional) — dividir `schema.ts`** por domínio: menor retorno, risco
+  com migrations — por último.

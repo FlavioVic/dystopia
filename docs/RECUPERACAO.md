@@ -3,7 +3,7 @@
 O que fazer quando algo dá errado em produção, do mais provável ao mais raro.
 Cada seção diz **o que se perde**, **quanto tempo leva** e **o comando**.
 
-Produção: Vercel (projeto `dystopia`), Neon (projeto `calm-snow-13721571`,
+Produção: Vercel (projeto `dystopia-fv`), Neon (projeto `calm-snow-13721571`,
 branch `production`), CloudAMQP (Little Lemur). Comandos que tocam o banco
 usam a string **direta** do dono (`neondb_owner`), nunca a do app:
 
@@ -26,10 +26,13 @@ export PAYMENTS_DATABASE_URL="$(neon connection-string --project-id calm-snow-13
 | Deploy anterior | qualquer um da lista da Vercel | rollback instantâneo |
 
 Regra que sai disso: **antes de qualquer operação arriscada no banco**
-(migration que converte dado, script de manutenção, SQL na mão), tire um dump:
+(migration que converte dado, script de manutenção, SQL na mão), tire um dump
+dos **dois** bancos. O Neon roda Postgres 18, e o `pg_dump` recusa servidor de
+versão maior que a dele: use o cliente 18 ou mais novo.
 
 ```bash
-pg_dump "$DATABASE_URL" -Fc -f "backup-$(date +%F-%H%M).dump"
+pg_dump "$DATABASE_URL" -Fc -f "backup-loja-$(date +%F-%H%M).dump"
+pg_dump "$PAYMENTS_DATABASE_URL" -Fc -f "backup-pagamentos-$(date +%F-%H%M).dump"
 ```
 
 ## 1. Deploy quebrou o site

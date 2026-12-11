@@ -6,17 +6,10 @@ import { getAdminOrder } from "@/lib/data/admin";
 import { OrderStatusForm } from "@/components/admin/OrderStatusForm";
 import { SagaTimeline } from "@/components/admin/SagaTimeline";
 import { getSagaForOrder } from "@/lib/data/orchestration";
-import { formatPriceCents } from "@/lib/format";
+import { formatPriceCents, paymentMethodLabel } from "@/lib/format";
 import { ORDER_STATUS_LABELS, orderStatusClass, type OrderStatus } from "@/lib/order-status";
 
 export const metadata: Metadata = { title: "Pedido · Admin" };
-
-const methodLabel: Record<string, string> = {
-  pix: "Pix",
-  credit_card: "Cartão",
-  boleto: "Boleto",
-  paypal: "PayPal",
-};
 
 export default async function AdminOrderDetail(props: PageProps<"/admin/pedidos/[orderNumber]">) {
   await requireAdmin();
@@ -134,7 +127,7 @@ export default async function AdminOrderDetail(props: PageProps<"/admin/pedidos/
           </div>
           <div className="rounded-xl border border-border p-4">
             <h3 className="label text-foreground-muted">Pagamento</h3>
-            <p className="mt-2 font-medium">{payment ? (methodLabel[payment.method] ?? payment.method) : "—"}</p>
+            <p className="mt-2 font-medium">{payment ? paymentMethodLabel(payment.method) : "—"}</p>
             <p className="text-foreground-muted">{payment ? `${payment.provider} · ${payment.status}` : ""}</p>
           </div>
         </aside>

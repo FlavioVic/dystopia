@@ -6,19 +6,12 @@ import { buttonPrimary, buttonSecondary } from "@/components/Kit";
 import { OrderTimeline } from "@/components/OrderTimeline";
 import { viewOrder } from "@/composition/web";
 import { getCurrentUser } from "@/lib/data/auth";
-import { formatPriceCents } from "@/lib/format";
+import { formatPriceCents, paymentMethodLabel } from "@/lib/format";
 import { describeCancellation } from "@/lib/order-status";
 import { PRIVATE_PAGE } from "@/lib/seo";
 
 export const metadata: Metadata = { title: "Pedido", robots: PRIVATE_PAGE };
 export const maxDuration = 30;
-
-const methodLabel: Record<string, string> = {
-  pix: "Pix",
-  credit_card: "Cartão de crédito",
-  boleto: "Boleto",
-  paypal: "PayPal",
-};
 
 const paymentStatusLabel: Record<string, string> = {
   pending: "Aguardando",
@@ -173,7 +166,7 @@ export default async function OrderPage(props: PageProps<"/pedido/[orderNumber]"
           {/* Sem resumo: ou a saga ainda não confirmou o pedido, ou a cobrança
               foi recusada (recusa não cobra nada — a cobrança é o pivô). */}
           <p className="mt-2 font-medium">
-            {payment ? (methodLabel[payment.method] ?? payment.method) : state === "failed" ? "Nenhuma cobrança" : "—"}
+            {payment ? paymentMethodLabel(payment.method) : state === "failed" ? "Nenhuma cobrança" : "—"}
           </p>
           <p className="text-foreground-muted">
             {payment

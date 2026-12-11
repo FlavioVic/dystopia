@@ -84,15 +84,15 @@ desligar a flag.
    Neon entra no `neon_superuser` e ganha bem mais que isso.
 
    ```bash
-   export APP_DB_PASSWORD="$(openssl rand -base64 24)"   # guarde também
+   export APP_DB_PASSWORD="$(openssl rand -hex 24)"      # guarde também
    npm run db:app-role                                    # ainda com as strings diretas do dono
    ```
 
    O script libera os **dois** bancos para o mesmo papel. A `DATABASE_URL`
    do app é a string **pooled** com esse usuário no lugar do dono:
    `postgresql://dystopia_app:<APP_DB_PASSWORD>@<host-pooler>/neondb?sslmode=verify-full`
-   (a senha em base64 pode ter `+`, `/` e `=`: na URL, escape com
-   `encodeURIComponent`); a `PAYMENTS_DATABASE_URL` é a mesma com
+   (a senha é hexadecimal: entra na URL sem escape, ao contrário de base64,
+   que tem `+`, `/` e `=`); a `PAYMENTS_DATABASE_URL` é a mesma com
    `/dystopia_payments` no lugar de `/neondb`. As tabelas das próximas
    migrations já nascem liberadas; rodar de novo com `APP_DB_PASSWORD` troca
    a senha, e **sem** ela só reaplica os GRANTs (banco novo, senha mantida).

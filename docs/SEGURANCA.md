@@ -10,7 +10,7 @@ para quem revisa o projeto e para a próxima revisão saber de onde partir.
   (senhas) e os cheat sheets da OWASP de sessão, senha e recuperação.
 - **Falhas conhecidas da stack:** os avisos de segurança do Next.js e do
   React de 2026 (o pacote de outubro tem dois RCE críticos), mais `npm audit`.
-- **Código:** cada porta de entrada lida uma por uma: as 41 Server Actions
+- **Código:** cada porta de entrada lida uma por uma: as 42 Server Actions
   (toda função exportada de um arquivo `"use server"` é endpoint público), as
   3 rotas de API, o `proxy.ts`, sessão e MFA, upload de foto, assistente,
   otimizador de imagem, e-mails, SQL, logs, Dockerfiles, workflows e as
@@ -63,13 +63,16 @@ com mais de 900 milhões de senhas de vazamentos. É o que o NIST pede
 
 Mapa contra o OWASP Top 10 2025, para quem revisa:
 
-- **A01 — Controle de acesso.** Toda action do painel começa com
-  `ensureAdmin()` (papel admin **e** autenticador), e o teste de arquitetura
-  exige isso. Toda página do `/admin` chama `requireAdmin()` por conta própria,
-  não só o layout (layout não roda de novo na navegação do App Router). Dado
-  de cliente é sempre filtrado pelo usuário da sessão ou pelo cookie do
-  carrinho, e um pedido de outra pessoa dá 404. O assistente tira a identidade
-  do cookie, nunca do corpo.
+- **A01 — Controle de acesso.** Toda action do painel (`lib/actions/admin.ts`)
+  começa com `ensureAdmin()` (papel admin **e** autenticador), e o teste de
+  arquitetura confere a primeira linha de cada função exportada desse arquivo.
+  As actions do autenticador (`lib/actions/security.ts`) checam só o papel
+  (`requireAdminAccount`), de propósito: é por elas que o admin ainda sem MFA
+  cadastra o dele. Toda página do `/admin` chama `requireAdmin()` por conta
+  própria, não só o layout (layout não roda de novo na navegação do App
+  Router). Dado de cliente é sempre filtrado pelo usuário da sessão ou pelo
+  cookie do carrinho, e um pedido de outra pessoa dá 404. O assistente tira a
+  identidade do cookie, nunca do corpo.
 - **A02 — Configuração.** CSP com nonce por request e `strict-dynamic`,
   HSTS, `frame-ancestors 'none'`, `nosniff`, sem `X-Powered-By`. A rota do
   cron fica fechada sem o segredo e compara em tempo constante.
@@ -198,10 +201,11 @@ stack do compose como os demais. Código em `application/password-reset.ts`
   todos 404 — `safeMediaKey` só aceita `[a-z0-9_-]` com extensão de imagem, e o
   caminho resolvido tem que ficar dentro da pasta.
 - **Controle de acesso**: toda página de `/admin` chama `requireAdmin()` por
-  conta própria; toda Server Action do painel começa com `ensureAdmin()` (o
-  teste de arquitetura exige); pedido/endereço/favorito/avaliação são sempre
-  filtrados pelo usuário da sessão, e o número do pedido de outra conta dá 404
-  (sem revelar que existe). O assistente respeita a mesma fronteira.
+  conta própria; toda Server Action do painel (`lib/actions/admin.ts`) começa
+  com `ensureAdmin()` (o teste de arquitetura confere esse arquivo);
+  pedido/endereço/favorito/avaliação são sempre filtrados pelo usuário da
+  sessão, e o número do pedido de outra conta dá 404 (sem revelar que
+  existe). O assistente respeita a mesma fronteira.
 - **SQL**: todo acesso passa pelo Drizzle com parâmetro; os poucos `sql\`\``
   interpolam valor (inclusive a busca full-text, que sanitiza o termo antes de
   virar `to_tsquery`), nunca texto.
