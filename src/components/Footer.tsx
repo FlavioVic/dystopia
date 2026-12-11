@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { SERVICES } from "@/lib/services-catalog";
 import { CONTACT_EMAIL } from "@/lib/site";
+import { LinkPending } from "@/components/LinkPending";
 
 type Category = { slug: string; name: string };
 
@@ -31,6 +32,7 @@ export function Footer({ categories }: { categories: Category[] }) {
               <li key={c.slug}>
                 <Link prefetch={false} href={`/categoria/${c.slug}`} className={item}>
                   {c.name}
+                  <LinkPending />
                 </Link>
               </li>
             ))}
@@ -44,12 +46,14 @@ export function Footer({ categories }: { categories: Category[] }) {
               <li key={s.kind}>
                 <Link prefetch={false} href={`/servicos#${s.kind}`} className={item}>
                   {s.name}
+                  <LinkPending />
                 </Link>
               </li>
             ))}
             <li>
               <Link prefetch={false} href="/servicos#orcamento" className={item}>
                 Solicitar orçamento
+                <LinkPending />
               </Link>
             </li>
           </ul>
@@ -61,31 +65,37 @@ export function Footer({ categories }: { categories: Category[] }) {
             <li>
               <Link prefetch={false} href="/conta" className={item}>
                 Sua ficha
+                <LinkPending />
               </Link>
             </li>
             <li>
               <Link prefetch={false} href="/carrinho" className={item}>
                 Carrinho
+                <LinkPending />
               </Link>
             </li>
             <li>
               <Link prefetch={false} href="/sobre" className={item}>
                 Sobre a loja
+                <LinkPending />
               </Link>
             </li>
             <li>
               <Link prefetch={false} href="/portfolio" className={item}>
                 Portfólio
+                <LinkPending />
               </Link>
             </li>
             <li>
               <Link prefetch={false} href="/creditos" className={item}>
                 Créditos
+                <LinkPending />
               </Link>
             </li>
             <li>
               <Link prefetch={false} href="/privacidade" className={item}>
                 Privacidade
+                <LinkPending />
               </Link>
             </li>
             <li>
@@ -107,6 +117,7 @@ export function Footer({ categories }: { categories: Category[] }) {
               className="underline underline-offset-4 hover:text-foreground"
             >
               Projeto de portfólio
+              <LinkPending />
             </Link>
             : nenhuma cobrança é real. Marcas pertencem aos fabricantes; preços são fictícios.
           </p>

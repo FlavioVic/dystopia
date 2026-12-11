@@ -10,6 +10,7 @@ import { PROCESS, SERVICES } from "@/lib/services-catalog";
 import { FLAT_SHIPPING_CENTS, FREE_SHIPPING_MIN_CENTS } from "@/lib/shipping";
 import { CONTACT_EMAIL, DEMO_ACCOUNT_EMAIL } from "@/lib/site";
 import { getStripePublishableKey } from "@/lib/stripe-public";
+import { LinkPending } from "@/components/LinkPending";
 
 export const metadata: Metadata = {
   title: "Sobre a loja",
@@ -84,6 +85,7 @@ export default async function AboutPage() {
                     className="dys-label dys-label--notice hover:border-foreground hover:text-foreground"
                   >
                     {category.name}
+                    <LinkPending />
                   </Link>
                 </li>
               ))}
@@ -106,6 +108,7 @@ export default async function AboutPage() {
                     className="font-medium text-foreground underline underline-offset-4 hover:text-signal-text"
                   >
                     {service.name}
+                    <LinkPending />
                   </Link>
                   <p className="mt-0.5 text-sm text-foreground-muted">{service.summary}</p>
                 </li>

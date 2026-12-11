@@ -4,6 +4,7 @@ import { and, eq, gt } from "drizzle-orm";
 import { isPasswordResetLinkValid } from "@/application/password-reset";
 import { db, type Executor } from "@/db";
 import { mfaCredentials, sessions, users } from "@/db/schema";
+import { withReturnPath } from "@/lib/return-path";
 import { readSessionToken } from "@/lib/session";
 import { hashSessionToken } from "@/services/sessions";
 
@@ -62,6 +63,17 @@ export const getPendingMfaUser = cache(async (): Promise<{ id: string; email: st
   if (!row?.mfaPending || !row.mfaConfirmedAt) return null;
   return { id: row.id, email: row.email };
 });
+
+/**
+ * Exige login. Sem sessão → `/entrar`, levando a página de origem (`here`)
+ * para voltar a ela depois de entrar — quem ia finalizar a compra volta ao
+ * checkout, não cai na conta.
+ */
+export async function requireUser(here: string): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect(withReturnPath("/entrar", here));
+  return user;
+}
 
 /** Admin de verdade: papel admin E segundo fator. Senha sozinha não abre o painel. */
 export function isAdmin(user: CurrentUser | null): user is CurrentUser {

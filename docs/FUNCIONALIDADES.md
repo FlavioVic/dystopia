@@ -29,7 +29,8 @@ cidade: contenção, disciplina, permanência. No código, isso vira regra:
   páginas da loja usa o `<ViewTransition>` **nativo do React 19** (sem
   biblioteca, sem furar a CSP): corte seco na saída, o novo conteúdo assenta no
   lugar, cabeçalho e rodapé fixos. **Tudo desligado com
-  `prefers-reduced-motion`.**
+  `prefers-reduced-motion`.** A faixa contínua também para com o mouse em
+  cima, com o foco dentro dela e no botão "Pausar" (WCAG 2.2.2).
 - **Ação nunca é texto solto**: o que leva a algum lugar é botão (com borda, o
   `buttonSecondary`/`buttonCompact` do kit); link de referência é sublinhado.
 
@@ -70,6 +71,11 @@ grade com régua, campos de formulário) mora em `src/components/Kit.tsx`.
   Apaga numa transação a conta, os endereços, os pedidos, as avaliações, os
   favoritos, os pedidos de orçamento e os e-mails enviados
   (`application/account-privacy.ts`). Admin e conta demo não se excluem.
+- **Login volta para onde a pessoa estava**: página que exige conta (checkout,
+  conta, favoritos, pedido, avaliar um produto) manda para `/entrar?volta=…`,
+  e o login — inclusive pelo cadastro e pela verificação do admin — devolve a
+  pessoa lá. Só vale caminho interno do próprio site; qualquer outro valor cai
+  no destino de sempre (`/conta`).
 - **Endereços**: o endereço digitado no checkout entra na agenda, e os salvos
   aparecem como opção no próximo pedido. Endereço usado em pedido não pode ser
   removido (a FK é `RESTRICT` de propósito) — a interface explica em vez de

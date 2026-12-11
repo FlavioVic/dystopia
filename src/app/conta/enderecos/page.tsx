@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { AddressForm } from "@/components/AddressForm";
 import { DemoAccountNotice } from "@/components/DemoAccountNotice";
 import { AddressRowActions } from "@/components/AddressRowActions";
 import { getAddresses } from "@/lib/data/account";
-import { getCurrentUser } from "@/lib/data/auth";
+import { requireUser } from "@/lib/data/auth";
 import { formatAddress } from "@/lib/validation/address";
 import { PRIVATE_PAGE } from "@/lib/seo";
 import { isDemoAccount } from "@/lib/site";
@@ -13,8 +12,7 @@ import { isDemoAccount } from "@/lib/site";
 export const metadata: Metadata = { title: "Endereços", robots: PRIVATE_PAGE };
 
 export default async function AddressesPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/entrar");
+  const user = await requireUser("/conta/enderecos");
 
   const addresses = await getAddresses(user.id);
 

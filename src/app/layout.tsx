@@ -3,8 +3,8 @@ import { headers } from "next/headers";
 import { Assistant } from "@/components/Assistant";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
-import { PromoBar } from "@/components/PromoBar";
-import { getCategories } from "@/lib/data/products";
+import { PROMO_COUPON_CODE, PromoBar } from "@/components/PromoBar";
+import { getCategories, getCouponInForce } from "@/lib/data/products";
 import { getCartCount } from "@/lib/data/cart";
 import { getCurrentUser } from "@/lib/data/auth";
 import { getWishlistProductIds } from "@/lib/data/wishlist";
@@ -56,11 +56,12 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Nonce da CSP (src/proxy.ts) para os <script> escritos à mão aqui.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
-  const [categories, cartCount, user, favorites] = await Promise.all([
+  const [categories, cartCount, user, favorites, promoCoupon] = await Promise.all([
     getCategories(),
     getCartCount(),
     getCurrentUser(),
     getWishlistProductIds(),
+    getCouponInForce(PROMO_COUPON_CODE),
   ]);
 
   return (
@@ -99,7 +100,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           Pular para o conteúdo
         </a>
         <JsonLd data={siteGraph()} />
-        <PromoBar />
+        <PromoBar coupon={promoCoupon} />
         <Header categories={categories} cartCount={cartCount} favoriteCount={favorites.size} user={user} />
         <main id="conteudo" tabIndex={-1} className="flex-1 outline-none">
           {children}

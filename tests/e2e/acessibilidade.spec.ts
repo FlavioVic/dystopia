@@ -1,12 +1,13 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { ADMIN_STATE } from "./admin-auth";
-import { addFirstProductToCart, expect, signUp, test } from "./fixtures";
+import { addFirstProductToCart, blockingViolations, expect, fillCheckoutAddress, signUp, test } from "./fixtures";
 
 /**
- * Acessibilidade automática (axe, regras WCAG 2.1 A/AA) nas páginas públicas.
- * Falha em violação "serious" ou "critical" — as que impedem alguém de usar
- * a página com leitor de tela, teclado ou baixa visão.
+ * Acessibilidade automática (axe, regras WCAG 2.1 A/AA) nas páginas públicas,
+ * da conta e do admin — e no que só existe depois de um clique: menus abertos,
+ * galeria em tela cheia, erros de formulário, avaliação e a página do pedido.
+ * O helper (`blockingViolations`, em fixtures.ts) falha em violação "serious"
+ * ou "critical".
  *
  * Com movimento reduzido: o axe mede contraste no instante da análise, e no
  * meio do fade de entrada o elemento ainda está semitransparente.
@@ -33,39 +34,39 @@ const PAGES = [
 for (const path of PAGES) {
   test(`acessibilidade: ${path}`, async ({ page }) => {
     await page.goto(path);
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      .analyze();
-    const blocking = violations
-      .filter((v) => v.impact === "serious" || v.impact === "critical")
-      .map((v) => `${v.id} (${v.impact}): ${v.nodes.length}× — ${v.nodes[0]?.target.join(" ")}`);
-    expect(blocking, `violações em ${path}`).toEqual([]);
+    expect(await blockingViolations(page), `violações em ${path}`).toEqual([]);
   });
 }
 
-test("acessibilidade: página de produto", async ({ page }) => {
+/** Abre um produto da listagem pelo link do nome (a foto fica fora da árvore de acessibilidade). */
+async function openSomeProduct(page: Page) {
   await page.goto("/produtos");
-  await page.locator('a[href^="/produto/"]').first().click();
+  await page.getByRole("article").first().getByRole("link").first().click();
   await expect(page).toHaveURL(/\/produto\//);
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-    .analyze();
-  const blocking = violations
-    .filter((v) => v.impact === "serious" || v.impact === "critical")
-    .map((v) => `${v.id}: ${v.nodes.length}×`);
-  expect(blocking).toEqual([]);
-});
-
-async function blockingViolations(page: Page): Promise<string[]> {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-    .analyze();
-  return violations
-    .filter((v) => v.impact === "serious" || v.impact === "critical")
-    .map((v) => `${page.url()} ${v.id}: ${v.nodes.length}× — ${v.nodes[0]?.target.join(" ")}`);
 }
 
-test("acessibilidade: área do cliente e checkout", async ({ page }) => {
+test("acessibilidade: página de produto e galeria em tela cheia", async ({ page }) => {
+  await openSomeProduct(page);
+  const found = await blockingViolations(page);
+
+  await page.getByRole("button", { name: /Ampliar imagem/ }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  found.push(...(await blockingViolations(page)));
+  expect(found).toEqual([]);
+});
+
+test("acessibilidade: menus do cabeçalho abertos", async ({ page }) => {
+  await page.goto("/");
+  // Desktop tem o menu "Loja"; o celular, o "Menu" que cobre a página.
+  const store = page.getByRole("button", { name: "Loja" });
+  const opener = (await store.isVisible()) ? store : page.getByRole("button", { name: "Menu" });
+  await opener.click();
+  await expect(opener).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#menu-loja, #menu-celular").getByRole("link").first()).toBeVisible();
+  expect(await blockingViolations(page)).toEqual([]);
+});
+
+test("acessibilidade: área do cliente e checkout, inclusive com erro", async ({ page }) => {
   await signUp(page);
   await addFirstProductToCart(page);
   const found: string[] = [];
@@ -73,6 +74,36 @@ test("acessibilidade: área do cliente e checkout", async ({ page }) => {
     await page.goto(path);
     found.push(...(await blockingViolations(page)));
   }
+  // Endereço em branco: os erros ligados aos campos também passam pelo axe.
+  await page.getByRole("button", { name: "Confirmar aquisição" }).click();
+  await expect(page.getByText("Informe a rua.")).toBeVisible();
+  found.push(...(await blockingViolations(page)));
+  expect(found).toEqual([]);
+});
+
+test("acessibilidade: página do pedido e formulário de avaliação", async ({ page }) => {
+  await signUp(page);
+  const productPath = await addFirstProductToCart(page);
+  await page.goto("/checkout");
+  await fillCheckoutAddress(page);
+  await page.getByRole("radio", { name: /Pix/ }).check();
+  await page.getByRole("button", { name: "Confirmar aquisição" }).click();
+  await expect(page).toHaveURL(/\/pedido\/DYS-/);
+  const found = await blockingViolations(page);
+  // Depois do desfecho (a região viva troca de frase), de novo.
+  await expect(page.getByRole("heading", { level: 1, name: /Aquisição (registrada|não concluída)\./ })).toBeVisible({
+    timeout: 30_000,
+  });
+  found.push(...(await blockingViolations(page)));
+
+  await page.goto(productPath);
+  await expect(page.getByLabel("Título (opcional)")).toBeVisible();
+  found.push(...(await blockingViolations(page)));
+  // Sem nota: o erro fica ligado às estrelas e o foco vai para a primeira.
+  await page.getByRole("button", { name: "Publicar avaliação" }).click();
+  await expect(page.getByText("Escolha de 1 a 5 estrelas.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "1 estrela", exact: true })).toBeFocused();
+  found.push(...(await blockingViolations(page)));
   expect(found).toEqual([]);
 });
 

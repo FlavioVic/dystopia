@@ -1,17 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { MfaSetup } from "@/components/MfaSetup";
 import { NewRecoveryCodesForm, ReplaceAuthenticatorForm, SignOutOthersForm } from "@/components/SecurityForms";
 import { getActiveSessionCount, getMfaStatusOf } from "@/lib/data/account";
-import { getCurrentUser } from "@/lib/data/auth";
+import { requireUser } from "@/lib/data/auth";
 import { PRIVATE_PAGE } from "@/lib/seo";
 
 export const metadata: Metadata = { title: "Segurança da conta", robots: PRIVATE_PAGE };
 
 export default async function SecurityPage({ searchParams }: PageProps<"/conta/seguranca">) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/entrar");
+  const user = await requireUser("/conta/seguranca");
 
   const isAdminAccount = user.role === "admin";
   const [sessionCount, mfa, params] = await Promise.all([

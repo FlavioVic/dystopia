@@ -1,17 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ProductGrid, buttonCompact, buttonPrimary } from "@/components/Kit";
-import { redirect } from "next/navigation";
 import { ProductCard } from "@/components/ProductCard";
-import { getCurrentUser } from "@/lib/data/auth";
+import { requireUser } from "@/lib/data/auth";
 import { getWishlist } from "@/lib/data/wishlist";
 import { PRIVATE_PAGE } from "@/lib/seo";
 
 export const metadata: Metadata = { title: "Arquivo de favoritos", robots: PRIVATE_PAGE };
 
 export default async function WishlistPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/entrar");
+  await requireUser("/favoritos");
 
   const items = await getWishlist();
 

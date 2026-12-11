@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { CheckoutForm } from "@/components/CheckoutForm";
 import { PageTransition } from "@/components/PageTransition";
 import { getAddresses } from "@/lib/data/account";
-import { getCurrentUser } from "@/lib/data/auth";
+import { requireUser } from "@/lib/data/auth";
 import { getCart } from "@/lib/data/cart";
 import { isCheckoutSimulationEnabled } from "@/lib/checkout-simulation";
 import { getStripePublishableKey } from "@/lib/stripe-public";
@@ -17,8 +17,7 @@ export const metadata: Metadata = { title: "Finalizar compra", robots: PRIVATE_P
 export const maxDuration = 60;
 
 export default async function CheckoutPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/entrar");
+  const user = await requireUser("/checkout");
 
   const cart = await getCart();
   // Item que saiu de venda: o carrinho mostra qual é e pede para tirar.

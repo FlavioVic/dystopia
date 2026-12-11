@@ -23,11 +23,11 @@ const addressSchema = z.object({
     .transform((value) => value || "Entrega"),
   recipientName: requiredText("Informe o destinatário.", 2),
   street: requiredText("Informe a rua."),
-  number: requiredText("Nº"),
+  number: requiredText("Informe o número."),
   complement: optionalText(),
   neighborhood: requiredText("Informe o bairro."),
   city: requiredText("Informe a cidade."),
-  state: z.string().trim().toUpperCase().regex(UF_PATTERN, "UF"),
+  state: z.string().trim().toUpperCase().regex(UF_PATTERN, "Informe a UF com 2 letras (ex.: SP)."),
   zipCode: z.string().transform(normalizeZipCode).pipe(z.string().regex(ZIP_PATTERN, "CEP inválido (00000-000).")),
 });
 
@@ -47,6 +47,15 @@ const FIELDS = [
 
 export function parseAddressForm(formData: FormData) {
   return parseForm(addressSchema, formStrings(formData, FIELDS));
+}
+
+/**
+ * O que a pessoa digitou, como veio, para voltar ao formulário numa recusa: o
+ * React limpa os campos depois que a action responde, e sem o eco o endereço
+ * inteiro sumiria por causa de um CEP errado.
+ */
+export function addressFormEcho(formData: FormData): Partial<Record<(typeof FIELDS)[number], string>> {
+  return formStrings(formData, FIELDS);
 }
 
 /** Uma linha legível — usada na lista da conta e no resumo do checkout. */
