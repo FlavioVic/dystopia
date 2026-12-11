@@ -4,6 +4,7 @@ import { buttonCompact } from "@/components/Kit";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { LinkPending } from "@/components/LinkPending";
 
 type Category = { slug: string; name: string };
 
@@ -15,6 +16,13 @@ const LINKS = [
 function isActive(path: string, href: string): boolean {
   return path === href || path.startsWith(`${href}/`);
 }
+
+/** Link da seção atual: o leitor de tela ouve "página atual", não só vê a linha vermelha. */
+function current(active: boolean) {
+  return active ? ("page" as const) : undefined;
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Busca no inventário (usada no menu da loja e no menu do celular). */
 function StoreSearch() {
@@ -54,6 +62,9 @@ export function HeaderNav({ categories }: { categories: Category[] }) {
   const [storeOpen, setStoreOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const storeRef = useRef<HTMLDivElement>(null);
+  const storeButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
   const storeActive = ["/produtos", "/produto", "/categoria"].some((p) => path.startsWith(p));
 
   // Fecha os menus ao navegar (ajuste durante a renderização, não em efeito:
@@ -65,13 +76,18 @@ export function HeaderNav({ categories }: { categories: Category[] }) {
     setMobileOpen(false);
   }
 
-  // ... e ao clicar fora / Esc.
+  // ... e ao clicar fora / Esc. O Esc desmonta os links do menu: se o foco
+  // estava num deles, cairia no <body> — volta para o botão que abriu.
   useEffect(() => {
     if (!storeOpen) return;
     const onClick = (event: MouseEvent) => {
       if (!storeRef.current?.contains(event.target as Node)) setStoreOpen(false);
     };
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setStoreOpen(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setStoreOpen(false);
+      storeButtonRef.current?.focus();
+    };
     document.addEventListener("mousedown", onClick);
     document.addEventListener("keydown", onKey);
     return () => {
@@ -79,6 +95,33 @@ export function HeaderNav({ categories }: { categories: Category[] }) {
       document.removeEventListener("keydown", onKey);
     };
   }, [storeOpen]);
+
+  // Menu do celular cobre a página: enquanto aberto, Esc fecha (o foco volta
+  // ao botão) e o Tab circula só entre o botão e o menu — sem isso o foco ia
+  // para os links escondidos atrás do painel (WCAG 2.4.3 / 2.4.11).
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+        mobileButtonRef.current?.focus();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const toggle = mobileButtonRef.current;
+      const inMenu = Array.from(mobileMenuRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+      const cycle = toggle ? [toggle, ...inMenu] : inMenu;
+      if (cycle.length === 0) return;
+      // Fora do ciclo (ex.: no <body>), entra pela ponta; dentro, anda e dá a volta.
+      const at = cycle.indexOf(document.activeElement as HTMLElement);
+      const step = event.shiftKey ? -1 : 1;
+      const index = at === -1 ? (event.shiftKey ? cycle.length - 1 : 0) : (at + step + cycle.length) % cycle.length;
+      event.preventDefault();
+      cycle[index].focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
 
   const linkClass = (active: boolean) =>
     `display-4 relative py-2 text-[12px] tracking-[0.16em] transition-colors after:absolute after:inset-x-0 after:-bottom-[15px] after:h-[2px] after:origin-left after:bg-primary after:transition-transform after:duration-300 ${
@@ -92,13 +135,19 @@ export function HeaderNav({ categories }: { categories: Category[] }) {
       {/* Desktop */}
       <nav aria-label="Principal" className="hidden items-center gap-8 lg:flex">
         {LINKS.map((l) => (
-          <Link key={l.href} href={l.href} className={linkClass(isActive(path, l.href))}>
+          <Link
+            key={l.href}
+            href={l.href}
+            aria-current={current(isActive(path, l.href))}
+            className={linkClass(isActive(path, l.href))}
+          >
             {l.label}
           </Link>
         ))}
 
         <div ref={storeRef} className="relative">
           <button
+            ref={storeButtonRef}
             type="button"
             aria-expanded={storeOpen}
             aria-controls="menu-loja"
@@ -141,6 +190,7 @@ export function HeaderNav({ categories }: { categories: Category[] }) {
                         >
                           →
                         </span>
+                        <LinkPending />
                       </Link>
                     </li>
                   ))}
@@ -156,7 +206,11 @@ export function HeaderNav({ categories }: { categories: Category[] }) {
           </div>
         </div>
 
-        <Link href="/sobre" className={linkClass(isActive(path, "/sobre"))}>
+        <Link
+          href="/sobre"
+          aria-current={current(isActive(path, "/sobre"))}
+          className={linkClass(isActive(path, "/sobre"))}
+        >
           Sobre
         </Link>
       </nav>
@@ -164,6 +218,7 @@ export function HeaderNav({ categories }: { categories: Category[] }) {
       {/* Celular */}
       <div className="lg:hidden">
         <button
+          ref={mobileButtonRef}
           type="button"
           aria-expanded={mobileOpen}
           aria-controls="menu-celular"
@@ -183,6 +238,7 @@ export function HeaderNav({ categories }: { categories: Category[] }) {
           <span className="max-[359px]:sr-only">Menu</span>
         </button>
         <div
+          ref={mobileMenuRef}
           id="menu-celular"
           className={`fixed inset-x-0 top-16 z-50 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-border bg-background px-4 pb-8 pt-6 transition-all duration-200 ${
             mobileOpen ? "visible opacity-100" : "invisible -translate-y-2 opacity-0"
@@ -195,6 +251,7 @@ export function HeaderNav({ categories }: { categories: Category[] }) {
                   <Link
                     key={l.href}
                     href={l.href}
+                    aria-current={current(isActive(path, l.href))}
                     className={`display-4 border-b border-border-faint py-4 text-[14px] ${isActive(path, l.href) ? "text-signal-text" : "text-foreground"}`}
                   >
                     {l.label}
@@ -211,6 +268,7 @@ export function HeaderNav({ categories }: { categories: Category[] }) {
                       className="block border-b border-border-faint py-2.5 text-sm text-foreground-muted"
                     >
                       {c.name}
+                      <LinkPending />
                     </Link>
                   </li>
                 ))}

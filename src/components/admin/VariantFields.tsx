@@ -1,5 +1,7 @@
 "use client";
 
+import { useId } from "react";
+import { fieldA11y, fieldErrorId } from "@/components/Kit";
 import { formatAttributes } from "@/lib/validation/variant";
 
 export const variantInput =
@@ -22,6 +24,8 @@ export function VariantFields({
   defaults?: VariantDefaults;
   errors?: Record<string, string>;
 }) {
+  // A página tem o formulário de criar e um por variante: id fixo repetiria.
+  const attributesId = `${useId()}-attributes`;
   return (
     <div className="grid gap-2.5 sm:grid-cols-6">
       <Field
@@ -56,8 +60,11 @@ export function VariantFields({
         error={errors.stock}
       />
       <div className="flex flex-col gap-1 sm:col-span-6">
-        <label className={variantLabel}>Atributos (um por linha, &quot;chave: valor&quot;)</label>
+        <label htmlFor={attributesId} className={variantLabel}>
+          Atributos (um por linha, &quot;chave: valor&quot;)
+        </label>
         <textarea
+          id={attributesId}
           name="attributes"
           rows={2}
           placeholder={"Tamanho: M\nCor: Preto"}
@@ -81,13 +88,19 @@ function Field({
   error?: string;
   className?: string;
 } & React.InputHTMLAttributes<HTMLInputElement>) {
+  // Id por instância: o valor do campo (o que se usava antes) repete entre variantes.
+  const id = `${useId()}-${name}`;
   return (
     <div className={`flex flex-col gap-1 ${className}`}>
-      <label htmlFor={`variant-${name}-${rest.defaultValue ?? "new"}`} className={variantLabel}>
+      <label htmlFor={id} className={variantLabel}>
         {label}
       </label>
-      <input id={`variant-${name}-${rest.defaultValue ?? "new"}`} name={name} className={variantInput} {...rest} />
-      {error ? <span className="text-[11px] text-foreground">{error}</span> : null}
+      <input name={name} className={variantInput} {...rest} {...fieldA11y(id, error)} />
+      {error ? (
+        <span id={fieldErrorId(id)} className="text-[11px] text-foreground">
+          {error}
+        </span>
+      ) : null}
     </div>
   );
 }

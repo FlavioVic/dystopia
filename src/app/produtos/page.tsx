@@ -56,12 +56,25 @@ export default async function ProductsPage(props: PageProps<"/produtos">) {
 
       <div className="mx-auto max-w-site px-4 pb-16 sm:px-6 lg:px-8">
         {products.length === 0 ? (
-          <div className="mt-16 flex flex-col items-start gap-6">
-            <p className="text-base text-foreground-muted">Nenhum registro corresponde a “{query}”.</p>
-            <Link href="/produtos" className={buttonPrimary}>
-              Consultar inventário completo
-            </Link>
-          </div>
+          query ? (
+            <div className="mt-16 flex flex-col items-start gap-6">
+              <p className="text-base text-foreground-muted">Nenhum registro corresponde a “{query}”.</p>
+              <Link href="/produtos" className={buttonPrimary}>
+                Consultar inventário completo
+              </Link>
+            </div>
+          ) : (
+            // Sem busca e sem nada à venda: não há termo para citar nem "inventário
+            // completo" para onde mandar (seria esta mesma página).
+            <div className="mt-16 flex flex-col items-start gap-6">
+              <p className="text-base text-foreground-muted">
+                Nenhum item à venda no momento. O inventário é reposto pela loja; os serviços seguem abertos.
+              </p>
+              <Link href="/servicos" className={buttonPrimary}>
+                Consultar serviços
+              </Link>
+            </div>
+          )
         ) : (
           <ProductGrid title="Itens">
             {products.map((p, i) => (

@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, useTransition } from "react";
+import { usePathname } from "next/navigation";
+import { useActionState, useRef, useState, useTransition } from "react";
+import { Field, FieldError, TextAreaField, fieldErrorId } from "@/components/Kit";
+import { useFocusFirstError } from "@/components/useFocusFirstError";
 import { deleteOwnReview, submitReview, type ReviewState } from "@/lib/actions/reviews";
+import { withReturnPath } from "@/lib/return-path";
 import { MAX_COMMENT_LENGTH, MAX_TITLE_LENGTH } from "@/lib/validation/review";
 
 export type OwnReview = {
@@ -28,18 +32,25 @@ export function ReviewForm({
   own?: OwnReview | null;
 }) {
   const [state, formAction, pending] = useActionState<ReviewState, FormData>(submitReview, undefined);
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusFirstError(formRef, state);
+  // Quem entra para avaliar volta para este produto, não para a conta.
+  const here = usePathname();
   const [rating, setRating] = useState(own?.rating ?? 0);
   // Prévia ao passar o mouse: mostra a nota que o clique vai dar.
   const [hovered, setHovered] = useState(0);
   const shown = hovered || rating;
   const [removing, startRemoving] = useTransition();
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const ratingError = state?.errors?.rating;
+  // Recusa devolve o texto digitado: o React limpa o formulário depois da action.
+  const typed = state?.values ?? {};
 
   if (!isLoggedIn) {
     return (
       <div className="rounded-xl border border-border bg-background-elevated p-4 text-sm">
         <p className="text-foreground-muted">
-          <Link href="/entrar" className="font-semibold text-accent hover:underline">
+          <Link href={withReturnPath("/entrar", here)} className="font-semibold text-accent hover:underline">
             Entre na sua conta
           </Link>{" "}
           para avaliar este produto.
@@ -64,6 +75,7 @@ export function ReviewForm({
 
   return (
     <form
+      ref={formRef}
       action={formAction}
       className="flex flex-col gap-3 rounded-xl border border-border bg-background-elevated p-4"
     >
@@ -71,16 +83,26 @@ export function ReviewForm({
       <input type="hidden" name="rating" value={rating} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="label text-foreground-muted">{own ? "Sua avaliação" : "Avaliar este produto"}</span>
+        <span id="avaliacao-nota" className="label text-foreground-muted">
+          {own ? "Sua avaliação" : "Avaliar este produto"}
+        </span>
         <span className="flex items-center gap-3">
           {/* Vermelho (primary) só a partir de 24px, regra do design system: as estrelas têm 24px. */}
-          <span className="flex items-center gap-0.5" onMouseLeave={() => setHovered(0)}>
+          <span
+            role="group"
+            aria-labelledby="avaliacao-nota"
+            aria-describedby={ratingError ? fieldErrorId("avaliacao-estrelas") : undefined}
+            className="flex items-center gap-0.5"
+            onMouseLeave={() => setHovered(0)}
+          >
             {[1, 2, 3, 4, 5].map((value) => (
               <button
                 key={value}
                 type="button"
                 aria-label={`${value} estrela${value > 1 ? "s" : ""}`}
                 aria-pressed={rating === value}
+                // Sem nota escolhida, o foco do erro cai na primeira estrela (ver useFocusFirstError).
+                data-invalid={value === 1 && ratingError ? true : undefined}
                 onClick={() => setRating(value)}
                 onMouseEnter={() => setHovered(value)}
                 onFocus={() => setHovered(value)}
@@ -97,26 +119,27 @@ export function ReviewForm({
         </span>
       </div>
 
-      {state?.errors?.rating ? <span className="text-[11px] text-foreground">{state.errors.rating}</span> : null}
+      <FieldError id={fieldErrorId("avaliacao-estrelas")} message={ratingError} />
 
-      <input
+      {/* Rótulo de verdade: placeholder some ao digitar e não é nome acessível confiável. */}
+      <Field
+        id="avaliacao-titulo"
+        label="Título (opcional)"
         name="title"
-        defaultValue={own?.title ?? ""}
+        defaultValue={typed.title ?? own?.title ?? ""}
         maxLength={MAX_TITLE_LENGTH}
-        placeholder="Título (opcional)"
-        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none transition-colors placeholder:text-foreground-muted focus:border-foreground"
+        error={state?.errors?.title}
       />
-      {state?.errors?.title ? <span className="text-[11px] text-foreground">{state.errors.title}</span> : null}
-
-      <textarea
+      <TextAreaField
+        id="avaliacao-comentario"
+        label="Comentário (opcional)"
         name="comment"
-        defaultValue={own?.comment ?? ""}
+        defaultValue={typed.comment ?? own?.comment ?? ""}
         rows={3}
         maxLength={MAX_COMMENT_LENGTH}
-        placeholder="Conta como foi a experiência com o produto (opcional)"
-        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none transition-colors placeholder:text-foreground-muted focus:border-foreground"
+        placeholder="Conta como foi a experiência com o produto"
+        error={state?.errors?.comment}
       />
-      {state?.errors?.comment ? <span className="text-[11px] text-foreground">{state.errors.comment}</span> : null}
 
       <div className="flex flex-wrap items-center gap-3">
         <button
@@ -143,9 +166,10 @@ export function ReviewForm({
           </button>
         ) : null}
 
-        {state?.ok ? <span className="text-xs text-foreground">{state.message}</span> : null}
-        {state?.message && !state.ok ? <span className="text-xs text-foreground">{state.message}</span> : null}
-        {removeError ? <span className="text-xs text-foreground">{removeError}</span> : null}
+        {/* Região viva desde o início: publicado, recusado ou erro ao excluir é anunciado. */}
+        <p role="status" className="text-xs text-foreground">
+          {removeError ?? state?.message ?? null}
+        </p>
       </div>
     </form>
   );

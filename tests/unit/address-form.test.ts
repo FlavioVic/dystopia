@@ -54,17 +54,17 @@ describe("validação de endereço", () => {
     );
     assert.equal(errors.recipientName, "Informe o destinatário.");
     assert.equal(errors.street, "Informe a rua.");
-    assert.equal(errors.number, "Nº");
+    assert.equal(errors.number, "Informe o número.");
     assert.equal(errors.neighborhood, "Informe o bairro.");
     assert.equal(errors.city, "Informe a cidade.");
-    assert.equal(errors.state, "UF");
+    assert.equal(errors.state, "Informe a UF com 2 letras (ex.: SP).");
   });
 
   it("recusa CEP e UF malformados", () => {
     assert.equal(parseAddressForm(form({ zipCode: "123" })).errors.zipCode, "CEP inválido (00000-000).");
     assert.equal(parseAddressForm(form({ zipCode: "abcdefgh" })).errors.zipCode, "CEP inválido (00000-000).");
-    assert.equal(parseAddressForm(form({ state: "São Paulo" })).errors.state, "UF");
-    assert.equal(parseAddressForm(form({ state: "s" })).errors.state, "UF");
+    assert.equal(parseAddressForm(form({ state: "São Paulo" })).errors.state, "Informe a UF com 2 letras (ex.: SP).");
+    assert.equal(parseAddressForm(form({ state: "s" })).errors.state, "Informe a UF com 2 letras (ex.: SP).");
   });
 
   it("recusa campos de texto acima do teto (anti-bloat de armazenamento)", () => {

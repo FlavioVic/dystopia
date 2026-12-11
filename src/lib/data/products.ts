@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { and, eq, lte, ne, type SQL, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, lte, ne, or, type SQL, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, coupons, products, productSearchDocument } from "@/db/schema";
 import type { Page } from "@/lib/pagination";
@@ -134,19 +134,43 @@ export async function findProductsForAssistant(filters: {
   });
 }
 
+/**
+ * Cupom que vale AGORA — as mesmas condições de `evaluateCoupon`: ativo, já
+ * começou, não venceu e não esgotou. Sem isso, "cupons em vigor" e a faixa do
+ * topo anunciariam um código que o checkout recusa. Relógio do banco (ver
+ * Pegadinhas em ARQUITETURA.md).
+ */
+const couponInForce = and(
+  eq(coupons.isActive, true),
+  lte(coupons.validFrom, sql`now()`),
+  or(isNull(coupons.validUntil), gte(coupons.validUntil, sql`now()`)),
+  or(isNull(coupons.maxUsage), lt(coupons.usageCount, coupons.maxUsage)),
+);
+
+const couponShowcase = {
+  code: true,
+  description: true,
+  discountType: true,
+  discountValue: true,
+  minOrderCents: true,
+} as const;
+
 export const getActiveCoupons = cache(async () => {
   return db.query.coupons.findMany({
-    where: eq(coupons.isActive, true),
-    columns: {
-      code: true,
-      description: true,
-      discountType: true,
-      discountValue: true,
-      minOrderCents: true,
-    },
+    where: couponInForce,
+    columns: couponShowcase,
     orderBy: (c, { asc }) => [asc(c.minOrderCents)],
     limit: 6,
   });
+});
+
+/** Um cupom pelo código, só se estiver em vigor (a faixa do topo anuncia um específico). */
+export const getCouponInForce = cache(async (code: string) => {
+  const coupon = await db.query.coupons.findFirst({
+    where: and(eq(coupons.code, code), couponInForce),
+    columns: couponShowcase,
+  });
+  return coupon ?? null;
 });
 
 /** Produto à venda pelo slug. Desativado no painel = some da loja (a página dá 404). */

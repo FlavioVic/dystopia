@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { HeaderNav } from "@/components/HeaderNav";
 import { Emblem, Logo } from "@/components/Logo";
+import { LinkPending } from "@/components/LinkPending";
 
 type Category = { slug: string; name: string };
 
@@ -48,6 +49,7 @@ export function Header({
             lockup, que é o que aparece onde há banda de sobra. */}
         <Link prefetch={false} href="/" aria-label="DYSTOPIA — início" className="shrink-0 text-foreground sm:hidden">
           <Emblem size={28} className="text-primary" />
+          <LinkPending />
         </Link>
         <span className="hidden sm:inline-flex">
           <Logo href="/" size={26} />

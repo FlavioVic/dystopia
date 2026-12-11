@@ -145,14 +145,21 @@ test.describe("conta do cliente", () => {
   test("endereço salvo aparece na agenda", async ({ page }) => {
     await signUp(page);
     await page.goto("/conta/enderecos");
-    await page.locator('input[name="label"]').fill("Casa");
-    await page.locator('input[name="recipientName"]').fill("Cliente E2E");
-    await page.locator('input[name="zipCode"]').fill("01310100");
-    await page.locator('input[name="street"]').fill("Avenida Paulista");
-    await page.locator('input[name="number"]').fill("1000");
-    await page.locator('input[name="neighborhood"]').fill("Bela Vista");
-    await page.locator('input[name="city"]').fill("São Paulo");
-    await page.locator('input[name="state"]').fill("SP");
+    // Recusa primeiro: o erro vai para o campo, o foco também, e o que foi digitado fica.
+    await page.getByLabel("Apelido", { exact: true }).fill("Casa");
+    await page.getByLabel("CEP", { exact: true }).fill("123");
+    await page.getByRole("button", { name: "Salvar endereço" }).click();
+    await expect(page.getByLabel("Destinatário", { exact: true })).toBeFocused();
+    await expect(page.getByLabel("Destinatário", { exact: true })).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByLabel("Apelido", { exact: true })).toHaveValue("Casa");
+
+    await page.getByLabel("Destinatário", { exact: true }).fill("Cliente E2E");
+    await page.getByLabel("CEP", { exact: true }).fill("01310100");
+    await page.getByLabel("Rua", { exact: true }).fill("Avenida Paulista");
+    await page.getByLabel("Número", { exact: true }).fill("1000");
+    await page.getByLabel("Bairro", { exact: true }).fill("Bela Vista");
+    await page.getByLabel("Cidade", { exact: true }).fill("São Paulo");
+    await page.getByLabel("UF", { exact: true }).fill("SP");
     await page.getByRole("button", { name: "Salvar endereço" }).click();
     await expect(page.getByText(/Avenida Paulista, 1000/)).toBeVisible();
   });
@@ -177,8 +184,9 @@ test.describe("conta do cliente", () => {
     await expect(page.getByText("4 de 5", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "4 estrelas" })).toHaveClass(/text-primary/);
     await expect(page.getByRole("button", { name: "5 estrelas" })).not.toHaveClass(/text-primary/);
-    await page.locator('input[name="title"]').fill(title);
-    await page.locator('textarea[name="comment"]').fill("Montado e testado, sem surpresa.");
+    // Título e comentário têm rótulo de verdade (não só placeholder).
+    await page.getByLabel("Título (opcional)").fill(title);
+    await page.getByLabel("Comentário (opcional)").fill("Montado e testado, sem surpresa.");
     await page.getByRole("button", { name: "Publicar avaliação" }).click();
     await expect(page.getByText(title)).toBeVisible();
 

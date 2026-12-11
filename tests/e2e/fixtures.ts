@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test as base, type Page } from "@playwright/test";
 
 /**
@@ -40,6 +41,29 @@ function isBlockedStripeTelemetry(text: string, url: string): boolean {
   }
 }
 
+/**
+ * Acessibilidade automática (axe, regras WCAG 2.1 A/AA) do que está na tela
+ * AGORA — por isso serve para menu aberto, painel e tela cheia. Devolve só as
+ * violações "serious" e "critical" (as que impedem alguém de usar a página com
+ * leitor de tela, teclado ou baixa visão), já em texto para o `expect`.
+ * `include` restringe a um pedaço (ex.: o painel do assistente).
+ *
+ * Rode com movimento reduzido (`page.emulateMedia({ reducedMotion: "reduce" })`):
+ * o axe mede contraste no instante da análise, e no meio de um fade de entrada
+ * o elemento ainda está semitransparente.
+ */
+export async function blockingViolations(page: Page, options: { include?: string } = {}): Promise<string[]> {
+  let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+  if (options.include) builder = builder.include(options.include);
+  const { violations } = await builder.analyze();
+  return violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map(
+      (v) =>
+        `${new URL(page.url()).pathname} ${v.id} (${v.impact}): ${v.nodes.length}× — ${v.nodes[0]?.target.join(" ")}`,
+    );
+}
+
 /** Conta nova e única por teste (os testes rodam em paralelo). */
 export function newCustomer() {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -50,9 +74,9 @@ export function newCustomer() {
 export async function signUp(page: Page) {
   const customer = newCustomer();
   await page.goto("/cadastro");
-  await page.locator('input[name="name"]').fill(customer.name);
-  await page.locator('input[name="email"]').fill(customer.email);
-  await page.locator('input[name="password"]').fill(customer.password);
+  await page.getByLabel("Nome", { exact: true }).fill(customer.name);
+  await page.getByLabel("E-mail", { exact: true }).fill(customer.email);
+  await page.getByLabel("Senha", { exact: true }).fill(customer.password);
   await page.getByRole("button", { name: "Abrir ficha" }).click();
   await expect(page).toHaveURL(/\/conta/);
   return customer;
@@ -60,12 +84,12 @@ export async function signUp(page: Page) {
 
 /** Endereço novo no checkout (conta recém-criada não tem endereço salvo). */
 export async function fillCheckoutAddress(page: Page) {
-  await page.locator('input[name="zipCode"]').fill("60000000");
-  await page.locator('input[name="street"]').fill("Rua do Teste");
-  await page.locator('input[name="number"]').fill("42");
-  await page.locator('input[name="neighborhood"]').fill("Centro");
-  await page.locator('input[name="city"]').fill("Fortaleza");
-  await page.locator('input[name="state"]').fill("CE");
+  await page.getByLabel("CEP", { exact: true }).fill("60000000");
+  await page.getByLabel("Rua", { exact: true }).fill("Rua do Teste");
+  await page.getByLabel("Número", { exact: true }).fill("42");
+  await page.getByLabel("Bairro", { exact: true }).fill("Centro");
+  await page.getByLabel("Cidade", { exact: true }).fill("Fortaleza");
+  await page.getByLabel("UF", { exact: true }).fill("CE");
 }
 
 /** Login pela tela. Padrão: o admin do seed (senha por E2E_ADMIN_PASSWORD). */
@@ -75,8 +99,8 @@ export async function logIn(
   password = process.env.E2E_ADMIN_PASSWORD ?? "admin123",
 ) {
   await page.goto("/entrar");
-  await page.locator('input[name="email"]').fill(email);
-  await page.locator('input[name="password"]').fill(password);
+  await page.getByLabel("E-mail", { exact: true }).fill(email);
+  await page.getByLabel("Senha", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Identificar-se" }).click();
 }
 
