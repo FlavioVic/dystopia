@@ -43,3 +43,20 @@ export function publicName(fullName: string): string {
   if (parts.length === 1) return parts[0];
   return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
 }
+
+/**
+ * Nome do meio de pagamento para gente ler: o mesmo na página do pedido, no
+ * painel e no e-mail. Mora aqui, num módulo puro, porque o e-mail sai do
+ * serviço de notificações, que não pode importar o contrato de pagamentos
+ * (serviço não importa serviço). Chave desconhecida volta como veio.
+ */
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  pix: "Pix",
+  credit_card: "Cartão de crédito",
+  boleto: "Boleto",
+  paypal: "PayPal",
+};
+
+export function paymentMethodLabel(method: string): string {
+  return Object.hasOwn(PAYMENT_METHOD_LABELS, method) ? PAYMENT_METHOD_LABELS[method] : method;
+}
