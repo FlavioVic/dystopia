@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { computeAlerts, formatDuration } from "@/lib/observability";
+import { alertDay, computeAlerts, criticalAlerts, formatDuration } from "@/lib/observability";
 
 const healthyQueue = {
   dead: 0,
@@ -104,6 +104,16 @@ describe("alertas da operação", () => {
     assert.equal(alert.level, "critical");
     assert.match(alert.title, /1 saga parada depois do pagamento/);
     assert.match(alert.detail, /Nada é estornado/);
+  });
+
+  it("e-mail só para o crítico, e o dia do alerta é o de Brasília", () => {
+    const alerts = computeAlerts({ ...healthyQueue, dead: 1 }, { ...healthySagas, stuck: 1 });
+    assert.deepEqual(
+      criticalAlerts(alerts).map((alert) => alert.id),
+      ["dead-letter"],
+    );
+    assert.equal(alertDay(new Date("2026-12-11T02:59:00Z")), "2026-12-10", "23:59 em Brasília");
+    assert.equal(alertDay(new Date("2026-12-11T03:00:00Z")), "2026-12-11", "meia-noite em Brasília");
   });
 });
 

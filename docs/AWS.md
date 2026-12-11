@@ -154,8 +154,12 @@ CI) e o ambiente AWS usa as mesmas.
 Actions → **AWS** → Run workflow → `subir`, com **popular** marcado.
 
 O workflow monta as imagens (ARM), roda a migração, popula o banco e sobe os
-serviços. Leva uns 15 minutos, porque o CloudFront demora a propagar. O
-endereço `https://….cloudfront.net` aparece no resumo do job.
+serviços. Leva uns 20 minutos: o CloudFront demora a propagar, e o web e o
+worker só sobem depois dele, porque recebem o endereço dele como `SITE_URL`
+(é o que vai no canonical, no sitemap e nos links dos e-mails; sem ele, tudo
+apontaria para `localhost`). O endereço `https://….cloudfront.net` aparece no
+resumo do job. A CLI do Pulumi é a da mesma versão do `@pulumi/pulumi` fixado
+em `infra/package.json`.
 
 - **Admin:** e-mail do seed. A senha está em `cd infra/bootstrap && pulumi stack output seedAdminPassword --show-secrets`.
   No primeiro login o painel pede para cadastrar o autenticador (MFA).
@@ -169,6 +173,27 @@ endereço `https://….cloudfront.net` aparece no resumo do job.
   Ficam a base, as imagens e o banco no Neon. O próximo "subir" volta com os
   mesmos dados.
 - **Logs:** CloudWatch → Log groups → `/dystopia/aws` (um fluxo por processo).
+
+### Job cancelado ou estourou o tempo
+
+O job `ambiente` tem teto de 90 minutos (`timeout-minutes` no `aws.yml`):
+subir ou derrubar leva uns 15 a 20, quase tudo esperando o CloudFront. Se ele
+for cortado no meio do `pulumi up` ou do `pulumi destroy` (teto, botão
+*Cancel*, runner perdido), o Pulumi não chega a soltar a trava do estado, e o
+próximo "subir" ou "derrubar" falha com *the stack is currently locked*. Com
+**nenhum** job do workflow rodando:
+
+```bash
+cd infra/app
+pulumi stack select aws
+pulumi cancel --yes      # solta a trava (só precisa do token do Pulumi)
+```
+
+Depois rode de novo a mesma ação. Se o Pulumi reclamar de *pending
+operations* (recurso que estava sendo criado quando o job caiu), ele precisa
+conferir na AWS o que chegou a existir: com uma access key temporária, como no
+passo 4, rode `pulumi refresh --yes` nessa mesma pasta e apague a chave em
+seguida.
 
 ## Decisões
 

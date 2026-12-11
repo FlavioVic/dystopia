@@ -167,6 +167,10 @@ describe("ambiente AWS: segurança", () => {
     for (const task of ["web", "worker"]) assert.ok(!secretNames(task).includes("STRIPE_SECRET_KEY"), task);
   });
 
+  it("web e worker sabem a URL pública (o CloudFront): canonical, sitemap e e-mails não apontam para localhost", () => {
+    for (const task of ["web", "worker"]) assert.equal(envOf(task).SITE_URL, "https://web.cloudfront.net", task);
+  });
+
   it("o web lê o IP do cliente do CloudFront e usa filas próprias no CloudAMQP compartilhado", () => {
     assert.equal(envOf("web").TRUST_PROXY_HEADERS, "cloudfront");
     for (const task of ["web", "worker", "payments"]) assert.equal(envOf(task).RABBITMQ_PREFIX, "dystopia_aws", task);

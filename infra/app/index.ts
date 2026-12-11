@@ -211,7 +211,7 @@ type Container = {
   image: string;
   command?: string[];
   port?: number;
-  environment: Record<string, string | undefined>;
+  environment: Record<string, pulumi.Input<string> | undefined>;
   secrets: Record<string, aws.ssm.Parameter | undefined>;
 };
 
@@ -234,7 +234,7 @@ function taskDefinition(container: Container, size: { cpu: number; memory: numbe
       command: container.command,
       portMappings: container.port ? [{ containerPort: container.port, protocol: "tcp" }] : [],
       environment: Object.entries(container.environment)
-        .filter((entry): entry is [string, string] => entry[1] !== undefined)
+        .filter((entry): entry is [string, pulumi.Input<string>] => entry[1] !== undefined)
         .map(([name, value]) => ({ name, value })),
       secrets: Object.entries(container.secrets)
         .filter((entry): entry is [string, aws.ssm.Parameter] => entry[1] !== undefined)
@@ -266,44 +266,6 @@ function taskDefinition(container: Container, size: { cpu: number; memory: numbe
 }
 
 const small = { cpu: 256, memory: 512 };
-
-const web = taskDefinition(
-  {
-    name: "web",
-    image: webImage,
-    port: 3000,
-    environment: {
-      ...appEnvironment,
-      // IP do cliente para o limite de tentativas: o que o CloudFront escreveu.
-      TRUST_PROXY_HEADERS: "cloudfront",
-      // Fotos enviadas pelo painel: disco da tarefa (some num novo deploy).
-      UPLOADS_DIR: "/tmp/dystopia-uploads",
-      STRIPE_PUBLISHABLE_KEY: stripePublishableKey,
-    },
-    secrets: {
-      DATABASE_URL: secrets.storeUrl,
-      PAYMENTS_DATABASE_URL: secrets.paymentsUrl,
-      RABBITMQ_URL: secrets.rabbitmqUrl,
-      MFA_ENCRYPTION_KEY: secrets.mfaEncryptionKey,
-    },
-  },
-  { cpu: 512, memory: 1024 },
-);
-
-const worker = taskDefinition(
-  {
-    name: "worker",
-    image: workerImage,
-    // Pagamentos roda no serviço dele (abaixo), como no docker-compose.
-    environment: { ...appEnvironment, WORKER_QUEUES: "saga,notifications" },
-    secrets: {
-      DATABASE_URL: secrets.storeUrl,
-      PAYMENTS_DATABASE_URL: secrets.paymentsUrl,
-      RABBITMQ_URL: secrets.rabbitmqUrl,
-    },
-  },
-  small,
-);
 
 // Pagamentos não recebe a URL do banco da loja: a fronteira é de dados.
 const payments = taskDefinition(
@@ -494,6 +456,55 @@ const cdn = new aws.cloudfront.Distribution("web", {
   viewerCertificate: { cloudfrontDefaultCertificate: true },
 });
 
+// ---------------------------------------------------------------- web e worker
+
+// Definidos depois do CloudFront porque precisam do endereço dele: sem
+// SITE_URL, canonical, sitemap, Open Graph e os links dos e-mails apontariam
+// para localhost (a URL da Vercel não existe aqui). O preço é o web e o
+// worker subirem só depois de o CloudFront ficar pronto (a migração corre em
+// paralelo com ele).
+const siteUrl = pulumi.interpolate`https://${cdn.domainName}`;
+
+const web = taskDefinition(
+  {
+    name: "web",
+    image: webImage,
+    port: 3000,
+    environment: {
+      ...appEnvironment,
+      SITE_URL: siteUrl,
+      // IP do cliente para o limite de tentativas: o que o CloudFront escreveu.
+      TRUST_PROXY_HEADERS: "cloudfront",
+      // Fotos enviadas pelo painel: disco da tarefa (some num novo deploy).
+      UPLOADS_DIR: "/tmp/dystopia-uploads",
+      STRIPE_PUBLISHABLE_KEY: stripePublishableKey,
+    },
+    secrets: {
+      DATABASE_URL: secrets.storeUrl,
+      PAYMENTS_DATABASE_URL: secrets.paymentsUrl,
+      RABBITMQ_URL: secrets.rabbitmqUrl,
+      MFA_ENCRYPTION_KEY: secrets.mfaEncryptionKey,
+    },
+  },
+  { cpu: 512, memory: 1024 },
+);
+
+const worker = taskDefinition(
+  {
+    name: "worker",
+    image: workerImage,
+    // Pagamentos roda no serviço dele (abaixo), como no docker-compose. O
+    // worker monta o e-mail de confirmação: precisa da URL pública também.
+    environment: { ...appEnvironment, SITE_URL: siteUrl, WORKER_QUEUES: "saga,notifications" },
+    secrets: {
+      DATABASE_URL: secrets.storeUrl,
+      PAYMENTS_DATABASE_URL: secrets.paymentsUrl,
+      RABBITMQ_URL: secrets.rabbitmqUrl,
+    },
+  },
+  small,
+);
+
 // ---------------------------------------------------------------- serviços
 
 const network = (security: aws.ec2.SecurityGroup) => ({
@@ -544,7 +555,7 @@ for (const [name, definition] of [
   );
 }
 
-export const url = pulumi.interpolate`https://${cdn.domainName}`;
+export const url = siteUrl;
 export const loadBalancerDns = loadBalancer.dnsName;
 export const clusterName = cluster.name;
 export const logGroup = logs.name;

@@ -143,7 +143,7 @@ docker compose --profile app run --rm migrate npm run db:seed
 Para desenvolver, só a infraestrutura sobe em container:
 
 ```bash
-cp .env.example .env              # MFA_ENCRYPTION_KEY: openssl rand -base64 32
+cp .env.example .env              # já aponta para o compose (5544, senhas de dev)
 npm install
 docker compose up -d              # Postgres (5544) + RabbitMQ (5672)
 PAYMENTS_DATABASE_CREATE=1 npm run db:migrate && npm run db:seed   # loja + banco de pagamentos
@@ -151,6 +151,13 @@ npm run dev                       # app em http://localhost:3000
 npm run worker                    # outro terminal: filas saga e notifications
 npm run worker:payments           # outro terminal: processo de pagamentos
 ```
+
+O Postgres do compose é o 18, a versão da produção. Quem tem um volume criado
+quando o compose usava o 16 precisa recomeçar o banco local uma vez: o 18 não
+abre os arquivos do 16 e guarda os dados em outro caminho dentro do volume.
+`docker compose down -v` apaga os volumes; depois, `docker compose up -d` e
+as migrations e o seed de novo (os bancos de teste o `npm test` recria
+sozinho).
 
 Contas do seed local: `admin@dystopia.dev` / `admin123` e
 `cliente@dystopia.dev` / `cliente123`. No primeiro login o admin cadastra um
@@ -186,8 +193,9 @@ produto → categoria com varredura do axe; e o download dos próprios dados
 não está logado. Mirados em papel/rótulo acessível, para sobreviverem ao
 redesenho visual.
 
-O CI (`.github/workflows/ci.yml`) roda tipos, lint, migrations em banco limpo,
-testes e build, e depois os testes de navegador contra a stack do compose.
+O CI (`.github/workflows/ci.yml`) roda tipos, lint, formatação, migrations em
+banco limpo (Postgres 18, como a produção), testes e build, e depois os testes
+de navegador contra a stack do compose.
 
 ## Decisões técnicas
 

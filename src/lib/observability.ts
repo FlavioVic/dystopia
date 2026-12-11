@@ -54,6 +54,24 @@ export function formatDuration(ms: number | null): string {
   return `${Math.floor(ms / 3_600_000)} h`;
 }
 
+/** O que vira e-mail para quem opera: só o crítico. Os avisos ficam no painel. */
+export function criticalAlerts(alerts: Alert[]): Alert[] {
+  return alerts.filter((alert) => alert.level === "critical");
+}
+
+/** Fuso de quem opera: o "dia" do alerta é o do calendário de quem recebe o e-mail. */
+export const OPERATIONS_TIME_ZONE = "America/Sao_Paulo";
+
+/** Dia (AAAA-MM-DD) de um instante no fuso de quem opera — a chave do "um e-mail por dia". */
+export function alertDay(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: OPERATIONS_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
 export function computeAlerts(
   queue: Pick<QueueMetrics, "dead" | "broker" | "outbox" | "outboxesDown">,
   sagas: Pick<SagaMetrics, "stuck" | "overdueRemote"> & { failed: number; halted: number },
