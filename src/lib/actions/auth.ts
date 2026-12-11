@@ -12,6 +12,7 @@ import { limitAction, retryMessage } from "@/lib/action-limits";
 import { readKnownDeviceToken, rememberThisDevice } from "@/lib/known-device";
 import { limitFromEnv } from "@/lib/rate-limit-config";
 import { getRequestIp } from "@/lib/request-ip";
+import { RETURN_PARAM, safeReturnPath, withReturnPath } from "@/lib/return-path";
 import { parseLoginForm, parseSignupForm } from "@/lib/validation/account";
 import { PermanentError } from "@/shared/errors";
 import { registerAccount, type Account } from "@/services/accounts";
@@ -38,17 +39,27 @@ async function rateLimited(action: string, rule: RateLimitRule): Promise<string 
 }
 
 /**
- * Senha conferida. Com autenticador cadastrado, a sessão nasce pendente e a
- * pessoa vai digitar o código; sem, já é login (admin sem autenticador entra
- * como cliente e é mandado cadastrar um — o painel exige).
+ * Para onde voltar depois de entrar: o campo escondido do formulário, que veio
+ * da URL (`?volta=`). Conferido de novo aqui — só caminho interno, nunca
+ * outro domínio (ver `lib/return-path.ts`).
  */
-async function signIn(account: Account): Promise<never> {
+function returnPathFrom(formData: FormData): string | null {
+  return safeReturnPath(formData.get(RETURN_PARAM));
+}
+
+/**
+ * Senha conferida. Com autenticador cadastrado, a sessão nasce pendente e a
+ * pessoa vai digitar o código (o destino de volta vai junto); sem, já é login
+ * e ela volta para onde estava. Sem destino, admin sem autenticador é mandado
+ * cadastrar um (o painel exige) e cliente vai para a conta.
+ */
+async function signIn(account: Account, returnTo: string | null): Promise<never> {
   const mfa = await hasConfirmedMfa(db, account.id);
   await startSession({ userId: account.id, mfaPending: mfa });
-  if (mfa) redirect("/entrar/verificacao");
+  if (mfa) redirect(withReturnPath("/entrar/verificacao", returnTo));
   await rememberThisDevice(account.id);
   await claimCart(account.id);
-  redirect(account.role === "admin" ? "/conta/seguranca" : "/conta");
+  redirect(returnTo ?? (account.role === "admin" ? "/conta/seguranca" : "/conta"));
 }
 
 /** Leva junto o carrinho de visitante, se houver. */
@@ -79,7 +90,7 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
     }
     throw error;
   }
-  return signIn(account);
+  return signIn(account, returnPathFrom(formData));
 }
 
 export async function login(_prev: AuthState, formData: FormData): Promise<AuthState> {
@@ -102,15 +113,16 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
     return { message, values: echo };
   }
   if (result.status === "invalid") return { message: "E-mail ou senha inválidos.", values: echo };
-  return signIn(result.account);
+  return signIn(result.account, returnPathFrom(formData));
 }
 
 export type MfaLoginState = { message?: string } | undefined;
 
 /** Segunda etapa do login: código do autenticador ou de recuperação. */
 export async function verifyLoginCode(_prev: MfaLoginState, formData: FormData): Promise<MfaLoginState> {
+  const returnTo = returnPathFrom(formData);
   const pending = await getPendingMfaUser();
-  if (!pending) redirect("/entrar");
+  if (!pending) redirect(withReturnPath("/entrar", returnTo));
 
   // Por conta, não por IP: quem tem a senha troca de IP à vontade. 6 dígitos
   // são 1 milhão de chances; com o limite, chutar leva anos.
@@ -120,11 +132,13 @@ export async function verifyLoginCode(_prev: MfaLoginState, formData: FormData):
 
   const result = await verifySecondFactor(db, pending.id, String(formData.get("code") ?? ""));
   if (!result) return { message: "Código inválido ou já usado." };
-  if (!(await completeMfaSession())) redirect("/entrar");
+  if (!(await completeMfaSession())) redirect(withReturnPath("/entrar", returnTo));
 
   await rememberThisDevice(pending.id);
   await claimCart(pending.id);
-  redirect(result.method === "recovery" ? "/conta/seguranca?recuperacao=1" : "/admin");
+  // Código de recuperação gasto: a tela de segurança avisa para gerar outros,
+  // antes de qualquer destino.
+  redirect(result.method === "recovery" ? "/conta/seguranca?recuperacao=1" : (returnTo ?? "/admin"));
 }
 
 export async function logout(): Promise<void> {

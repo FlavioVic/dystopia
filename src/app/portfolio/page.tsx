@@ -43,7 +43,7 @@ export default function PortfolioPage() {
             key={p.slug}
             id={p.slug}
             // Faixas alternadas: cada projeto é um setor, não um bloco no mesmo preto.
-            className={`scroll-mt-16 ${i % 2 === 1 ? "sector-graphite border-y border-border-faint" : "border-b border-border-faint"}`}
+            className={`${i % 2 === 1 ? "sector-graphite border-y border-border-faint" : "border-b border-border-faint"}`}
           >
             <div className="mx-auto max-w-site px-4 py-14 sm:px-6 lg:px-8">
               <Reveal immediate={i === 0} className="group grid items-start gap-10 lg:grid-cols-12">

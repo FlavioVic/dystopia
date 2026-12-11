@@ -7,6 +7,12 @@ import localFont from "next/font/local";
  * - Michroma: display. Só caixa alta, sempre com tracking, nunca abaixo de 12px.
  * - Inter Tight: tudo que se lê como frase.
  * - IBM Plex Mono: códigos, seriais, preços, rótulos.
+ *
+ * Pré-carga (`<link rel=preload>` em TODA página) só para o que pinta a
+ * primeira tela: Inter Tight (texto) e Michroma (títulos e navegação). As três
+ * Plex Mono (~45 KB) carregam pelo CSS, com `swap`: rótulo e preço aparecem
+ * na fonte reserva por um instante, em vez de 5 arquivos (~109 KB) disputarem
+ * banda com o LCP em cada página.
  */
 export const michroma = localFont({
   src: [{ path: "./fonts/Michroma-Regular.woff2", weight: "400", style: "normal" }],
@@ -27,5 +33,6 @@ export const plexMono = localFont({
     { path: "./fonts/IBMPlexMono-SemiBold.woff2", weight: "600", style: "normal" },
   ],
   display: "swap",
+  preload: false,
   variable: "--font-plex-mono",
 });

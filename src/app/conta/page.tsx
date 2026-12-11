@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/data/auth";
+import { requireUser } from "@/lib/data/auth";
 import { getUserOrders } from "@/lib/data/orders";
 import { DeleteAccountForm } from "@/components/DeleteAccountForm";
 import { logout } from "@/lib/actions/auth";
@@ -13,8 +12,7 @@ import { isDemoAccount } from "@/lib/site";
 export const metadata: Metadata = { title: "Minha conta", robots: PRIVATE_PAGE };
 
 export default async function AccountPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/entrar");
+  const user = await requireUser("/conta");
 
   const orders = await getUserOrders(user.id);
 

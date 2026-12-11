@@ -28,6 +28,8 @@ export type ReviewState =
       message?: string;
       ok?: boolean;
       requiresAuth?: boolean;
+      /** Título e comentário digitados, de volta ao formulário numa recusa. */
+      values?: { title?: string; comment?: string };
     }
   | undefined;
 
@@ -44,12 +46,14 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
   });
   if (!product) return { message: "Produto não encontrado." };
 
+  // O React limpa o formulário depois da action: numa recusa, o texto volta.
+  const typed = { title: String(formData.get("title") ?? ""), comment: String(formData.get("comment") ?? "") };
   const parsed = parseReviewForm(formData);
-  if (!parsed.ok) return { errors: parsed.errors };
+  if (!parsed.ok) return { errors: parsed.errors, values: typed };
   const { values } = parsed;
 
   const limited = await limitAction("review", `user:${user.id}`);
-  if (limited) return { message: limited };
+  if (limited) return { message: limited, values: typed };
 
   await upsertReview(db, {
     productId: product.id,

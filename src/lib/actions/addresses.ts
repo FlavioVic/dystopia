@@ -9,11 +9,19 @@ import { refresh } from "next/cache";
 import { db } from "@/db";
 import { getCurrentUser } from "@/lib/data/auth";
 import { isUuid } from "@/lib/validation/action-input";
-import { parseAddressForm } from "@/lib/validation/address";
+import { addressFormEcho, parseAddressForm } from "@/lib/validation/address";
 import { PermanentError } from "@/shared/errors";
 import { createAddress, deleteAddress, setDefaultAddress } from "@/services/addresses";
 
-export type AddressState = { errors?: Record<string, string>; message?: string; ok?: boolean } | undefined;
+export type AddressState =
+  | {
+      errors?: Record<string, string>;
+      message?: string;
+      ok?: boolean;
+      /** O que foi digitado, de volta ao formulário numa recusa. */
+      values?: Partial<Record<string, string>>;
+    }
+  | undefined;
 
 export type AddressActionResult = { ok: boolean; error?: string };
 
@@ -22,7 +30,7 @@ export async function saveAddress(_prev: AddressState, formData: FormData): Prom
   if (!user) return { message: "Entre na sua conta." };
 
   const parsed = parseAddressForm(formData);
-  if (!parsed.ok) return { errors: parsed.errors };
+  if (!parsed.ok) return { errors: parsed.errors, values: addressFormEcho(formData) };
   const { values } = parsed;
 
   try {
@@ -30,7 +38,7 @@ export async function saveAddress(_prev: AddressState, formData: FormData): Prom
       makeDefault: formData.get("isDefault") != null ? true : undefined,
     });
   } catch (error) {
-    if (error instanceof PermanentError) return { message: error.message };
+    if (error instanceof PermanentError) return { message: error.message, values: addressFormEcho(formData) };
     throw error;
   }
 

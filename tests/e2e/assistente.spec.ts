@@ -1,6 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Page, Route } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { blockingViolations, expect, test } from "./fixtures";
 
 /**
  * Painel do assistente no navegador. A resposta da API é interceptada: o que
@@ -100,14 +99,7 @@ test("acessibilidade do painel aberto, com conversa", async ({ page }) => {
   await panel.getByRole("button", { name: "Enviar" }).click();
   await expect(panel.getByRole("link", { name: "processadores" })).toBeVisible();
 
-  const { violations } = await new AxeBuilder({ page })
-    .include("#assistente")
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-    .analyze();
-  const blocking = violations
-    .filter((v) => v.impact === "serious" || v.impact === "critical")
-    .map((v) => `${v.id}: ${v.nodes.length}×`);
-  expect(blocking).toEqual([]);
+  expect(await blockingViolations(page, { include: "#assistente" })).toEqual([]);
 });
 
 test("API: outra origem e corpo gigante são recusados antes de chegar ao modelo", async ({ request, baseURL }) => {

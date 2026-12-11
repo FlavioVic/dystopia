@@ -15,7 +15,7 @@ import { getCurrentUser } from "@/lib/data/auth";
 import { getCartToken } from "@/lib/data/cart";
 import type { CouponResult } from "@/lib/shipping";
 import { isUuid } from "@/lib/validation/action-input";
-import { parseAddressForm, type AddressFormValues } from "@/lib/validation/address";
+import { addressFormEcho, parseAddressForm, type AddressFormValues } from "@/lib/validation/address";
 import { findCartIdByToken } from "@/services/carts";
 import { resolveCoupon } from "@/services/coupons";
 import {
@@ -29,6 +29,7 @@ import { getStripePublishableKey } from "@/lib/stripe-public";
 import { isCheckoutSimulationEnabled } from "@/lib/checkout-simulation";
 import { limitAction } from "@/lib/action-limits";
 import { getRequestIp } from "@/lib/request-ip";
+import { withReturnPath } from "@/lib/return-path";
 
 const PAYMENT_METHODS = ["pix", "credit_card", "boleto"] as const satisfies readonly PaymentMethod[];
 
@@ -51,6 +52,8 @@ export type CheckoutState =
   | {
       errors?: Record<string, string>;
       message?: string;
+      /** Endereço digitado, de volta ao formulário (o React o limpa depois da action). */
+      values?: Partial<Record<string, string>>;
     }
   | undefined;
 
@@ -60,28 +63,30 @@ function req(formData: FormData, key: string): string {
 
 export async function placeOrder(_prev: CheckoutState, formData: FormData): Promise<CheckoutState> {
   const user = await getCurrentUser();
-  if (!user) redirect("/entrar");
+  // Sessão venceu no meio da compra: entra e volta para o checkout.
+  if (!user) redirect(withReturnPath("/entrar", "/checkout"));
 
+  const values = addressFormEcho(formData);
   const cartToken = await getCartToken();
   const cartId = cartToken ? await findCartIdByToken(db, cartToken) : null;
-  if (!cartId) return { message: "Seu carrinho está vazio." };
+  if (!cartId) return { message: "Seu carrinho está vazio.", values };
 
   // --- endereço: um salvo na agenda ou um novo (que também é salvo) ---
   // Ou o id de um salvo, ou os dados de um novo — nunca os dois em aberto.
   let address: { savedId: string } | { values: AddressFormValues };
   const savedAddressId = req(formData, "addressId");
   if (savedAddressId) {
-    if (!isUuid(savedAddressId)) return { message: "Endereço não encontrado na sua conta." };
+    if (!isUuid(savedAddressId)) return { message: "Endereço não encontrado na sua conta.", values };
     address = { savedId: savedAddressId };
   } else {
     const parsedAddress = parseAddressForm(formData);
-    if (!parsedAddress.ok) return { errors: parsedAddress.errors };
+    if (!parsedAddress.ok) return { errors: parsedAddress.errors, values };
     address = { values: parsedAddress.values };
   }
 
   const method = req(formData, "paymentMethod");
   if (!isPaymentMethod(method) || !(PAYMENT_METHODS as readonly string[]).includes(method)) {
-    return { message: "Escolha a forma de pagamento." };
+    return { message: "Escolha a forma de pagamento.", values };
   }
 
   // Cartão com Stripe ligado: o navegador manda só o token (`pm_…`) criado
@@ -89,7 +94,7 @@ export async function placeOrder(_prev: CheckoutState, formData: FormData): Prom
   let cardPaymentMethodId: string | undefined;
   if (method === "credit_card" && getStripePublishableKey()) {
     const token = req(formData, "cardPaymentMethodId");
-    if (!isCardPaymentMethodId(token)) return { message: "Preencha os dados do cartão." };
+    if (!isCardPaymentMethodId(token)) return { message: "Preencha os dados do cartão.", values };
     cardPaymentMethodId = token;
   }
 
@@ -111,7 +116,7 @@ export async function placeOrder(_prev: CheckoutState, formData: FormData): Prom
   if (!result.ok) {
     // Preço mudou: a página recarrega os dados para mostrar o total novo.
     if (result.stale) refresh();
-    return { message: result.message };
+    return { message: result.message, values };
   }
 
   redirect(`/pedido/${result.orderNumber}`);

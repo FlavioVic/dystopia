@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
+import { fieldA11y, fieldErrorId } from "@/components/Kit";
+import { useFocusFirstError } from "@/components/useFocusFirstError";
 import type { AdminFormState } from "@/lib/actions/admin";
 
 type Defaults = {
@@ -33,9 +35,11 @@ export function CouponForm({
   const [state, formAction, pending] = useActionState(action, undefined);
   const [discountType, setDiscountType] = useState<"percentage" | "fixed">(defaults.discountType ?? "percentage");
   const errors = state?.errors ?? {};
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusFirstError(formRef, state);
 
   return (
-    <form action={formAction} className="flex flex-col gap-5">
+    <form ref={formRef} action={formAction} className="flex flex-col gap-5">
       {state?.message ? (
         <p className="rounded-lg border border-signal bg-signal px-3 py-2 text-sm text-on-signal">{state.message}</p>
       ) : null}
@@ -46,13 +50,17 @@ export function CouponForm({
             Código
           </label>
           <input
-            id="code"
+            {...fieldA11y("code", errors.code)}
             name="code"
             defaultValue={defaults.code}
             placeholder="BEMVINDO10"
             className={`${input} font-mono uppercase`}
           />
-          {errors.code ? <span className="text-[11px] text-foreground">{errors.code}</span> : null}
+          {errors.code ? (
+            <span id={fieldErrorId("code")} className="text-[11px] text-foreground">
+              {errors.code}
+            </span>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-1">
@@ -76,29 +84,52 @@ export function CouponForm({
             {discountType === "percentage" ? "Desconto (%)" : "Desconto (R$)"}
           </label>
           <input
-            id="discountValue"
+            {...fieldA11y("discountValue", errors.discountValue)}
             name="discountValue"
             defaultValue={defaults.discountValue}
             placeholder={discountType === "percentage" ? "10" : "25,00"}
             className={input}
           />
-          {errors.discountValue ? <span className="text-[11px] text-foreground">{errors.discountValue}</span> : null}
+          {errors.discountValue ? (
+            <span id={fieldErrorId("discountValue")} className="text-[11px] text-foreground">
+              {errors.discountValue}
+            </span>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-1">
           <label htmlFor="minOrder" className={label}>
             Pedido mínimo (R$, opcional)
           </label>
-          <input id="minOrder" name="minOrder" defaultValue={defaults.minOrder} placeholder="0" className={input} />
-          {errors.minOrder ? <span className="text-[11px] text-foreground">{errors.minOrder}</span> : null}
+          <input
+            {...fieldA11y("minOrder", errors.minOrder)}
+            name="minOrder"
+            defaultValue={defaults.minOrder}
+            placeholder="0"
+            className={input}
+          />
+          {errors.minOrder ? (
+            <span id={fieldErrorId("minOrder")} className="text-[11px] text-foreground">
+              {errors.minOrder}
+            </span>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-1">
           <label htmlFor="maxUsage" className={label}>
             Limite de usos (vazio = ilimitado)
           </label>
-          <input id="maxUsage" name="maxUsage" defaultValue={defaults.maxUsage} className={input} />
-          {errors.maxUsage ? <span className="text-[11px] text-foreground">{errors.maxUsage}</span> : null}
+          <input
+            {...fieldA11y("maxUsage", errors.maxUsage)}
+            name="maxUsage"
+            defaultValue={defaults.maxUsage}
+            className={input}
+          />
+          {errors.maxUsage ? (
+            <span id={fieldErrorId("maxUsage")} className="text-[11px] text-foreground">
+              {errors.maxUsage}
+            </span>
+          ) : null}
           {mode === "edit" && defaults.usageCount != null ? (
             <span className="text-[11px] text-foreground-muted">já usado {defaults.usageCount} vez(es)</span>
           ) : null}
@@ -108,16 +139,36 @@ export function CouponForm({
           <label htmlFor="validFrom" className={label}>
             Válido de
           </label>
-          <input id="validFrom" name="validFrom" type="date" defaultValue={defaults.validFrom} className={input} />
-          {errors.validFrom ? <span className="text-[11px] text-foreground">{errors.validFrom}</span> : null}
+          <input
+            {...fieldA11y("validFrom", errors.validFrom)}
+            name="validFrom"
+            type="date"
+            defaultValue={defaults.validFrom}
+            className={input}
+          />
+          {errors.validFrom ? (
+            <span id={fieldErrorId("validFrom")} className="text-[11px] text-foreground">
+              {errors.validFrom}
+            </span>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-1">
           <label htmlFor="validUntil" className={label}>
             Válido até (opcional)
           </label>
-          <input id="validUntil" name="validUntil" type="date" defaultValue={defaults.validUntil} className={input} />
-          {errors.validUntil ? <span className="text-[11px] text-foreground">{errors.validUntil}</span> : null}
+          <input
+            {...fieldA11y("validUntil", errors.validUntil)}
+            name="validUntil"
+            type="date"
+            defaultValue={defaults.validUntil}
+            className={input}
+          />
+          {errors.validUntil ? (
+            <span id={fieldErrorId("validUntil")} className="text-[11px] text-foreground">
+              {errors.validUntil}
+            </span>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-1 sm:col-span-2">

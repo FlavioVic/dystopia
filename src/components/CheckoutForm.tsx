@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { buttonPrimary } from "@/components/Kit";
+import { Field, buttonPrimary, inputClass } from "@/components/Kit";
+import { useFocusFirstError } from "@/components/useFocusFirstError";
 import { useActionState, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { StripeCardField, type StripeCardHandle } from "@/components/StripeCardField";
 import { placeOrder, validateCoupon } from "@/lib/actions/checkout";
@@ -26,9 +27,6 @@ type Line = {
   lineTotalCents: number;
   imageUrl: string | null;
 };
-
-const input =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors placeholder:text-foreground-muted focus:border-foreground";
 
 const methods = [
   { id: "pix", label: "Pix", hint: "aprovação na hora" },
@@ -65,6 +63,8 @@ export function CheckoutForm({
   demoAccount?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(placeOrder, undefined);
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusFirstError(formRef, state);
   const [method, setMethod] = useState(methods[0].id);
   const cardRef = useRef<StripeCardHandle>(null);
   const [cardError, setCardError] = useState<string | null>(null);
@@ -118,9 +118,16 @@ export function CheckoutForm({
   }
 
   const err = state?.errors ?? {};
+  // Recusa devolve o que foi digitado: o React limpa o formulário depois da action.
+  const typed = state?.values ?? {};
 
   return (
-    <form action={formAction} onSubmit={handleSubmit} className="mx-auto max-w-site px-4 py-12 sm:px-6 lg:px-8">
+    <form
+      ref={formRef}
+      action={formAction}
+      onSubmit={handleSubmit}
+      className="mx-auto max-w-site px-4 py-12 sm:px-6 lg:px-8"
+    >
       <p className="label text-foreground-muted">Aquisição / Protocolo de compra</p>
       <h1 className="display-2 mt-4 text-[26px] leading-[34px] sm:text-[40px] sm:leading-[48px]">Aquisição</h1>
       {demoAccount ? <DemoAccountNotice className="mt-4" /> : null}
@@ -182,24 +189,76 @@ export function CheckoutForm({
 
             <div className={`mt-4 grid grid-cols-2 gap-3 sm:grid-cols-6 ${addressChoice === "new" ? "" : "hidden"}`}>
               <Field
+                id="recipientName"
                 className="sm:col-span-6"
                 label="Destinatário"
                 name="recipientName"
-                defaultValue={defaultName}
+                autoComplete="name"
+                defaultValue={typed.recipientName ?? defaultName}
                 error={err.recipientName}
               />
-              <Field className="sm:col-span-2" label="CEP" name="zipCode" placeholder="00000-000" error={err.zipCode} />
-              <Field className="sm:col-span-4" label="Rua" name="street" error={err.street} />
-              <Field className="sm:col-span-2" label="Número" name="number" error={err.number} />
-              <Field className="sm:col-span-4" label="Complemento (opcional)" name="complement" />
-              <Field className="sm:col-span-3" label="Bairro" name="neighborhood" error={err.neighborhood} />
-              <Field className="sm:col-span-2" label="Cidade" name="city" error={err.city} />
               <Field
+                id="zipCode"
+                className="sm:col-span-2"
+                label="CEP"
+                name="zipCode"
+                inputMode="numeric"
+                autoComplete="postal-code"
+                placeholder="00000-000"
+                defaultValue={typed.zipCode}
+                error={err.zipCode}
+              />
+              <Field
+                id="street"
+                className="sm:col-span-4"
+                label="Rua"
+                name="street"
+                autoComplete="address-line1"
+                defaultValue={typed.street}
+                error={err.street}
+              />
+              <Field
+                id="number"
+                className="sm:col-span-2"
+                label="Número"
+                name="number"
+                defaultValue={typed.number}
+                error={err.number}
+              />
+              <Field
+                id="complement"
+                className="sm:col-span-4"
+                label="Complemento (opcional)"
+                name="complement"
+                autoComplete="address-line2"
+                defaultValue={typed.complement}
+              />
+              <Field
+                id="neighborhood"
+                className="sm:col-span-3"
+                label="Bairro"
+                name="neighborhood"
+                defaultValue={typed.neighborhood}
+                error={err.neighborhood}
+              />
+              <Field
+                id="city"
+                className="sm:col-span-2"
+                label="Cidade"
+                name="city"
+                autoComplete="address-level2"
+                defaultValue={typed.city}
+                error={err.city}
+              />
+              <Field
+                id="state"
                 className="sm:col-span-1"
                 label="UF"
                 name="state"
+                autoComplete="address-level1"
                 placeholder="SP"
                 maxLength={2}
+                defaultValue={typed.state}
                 error={err.state}
               />
             </div>
@@ -307,10 +366,11 @@ export function CheckoutForm({
                 <input
                   type="text"
                   aria-label="Código de diretiva"
+                  aria-describedby="cupom-resposta"
                   value={couponCode}
                   onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                   placeholder="Código de diretiva (ex.: BEMVINDO10)"
-                  className={`${input} font-mono uppercase`}
+                  className={`${inputClass} font-mono uppercase`}
                 />
                 <button
                   type="button"
@@ -321,11 +381,11 @@ export function CheckoutForm({
                   {couponPending ? "…" : "Aplicar"}
                 </button>
               </div>
-              {coupon ? (
-                <p className={`mt-1.5 text-xs ${coupon.ok ? "text-foreground" : "text-foreground"}`}>
-                  {coupon.message}
-                </p>
-              ) : null}
+              {/* Região viva desde o início: "Aplicar" não move o foco, então a
+                  resposta (aplicado, inválido, mínimo) precisa ser anunciada. */}
+              <p id="cupom-resposta" role="status" className="text-xs text-foreground">
+                {coupon ? <span className="mt-1.5 block">{coupon.message}</span> : null}
+              </p>
               {/* Vai o cupom APLICADO (o do resumo), não o que está digitado. */}
               <input type="hidden" name="couponCode" value={appliedCode ?? ""} />
             </div>
@@ -361,29 +421,6 @@ export function CheckoutForm({
         </aside>
       </div>
     </form>
-  );
-}
-
-function Field({
-  label,
-  name,
-  className = "",
-  error,
-  ...rest
-}: {
-  label: string;
-  name: string;
-  className?: string;
-  error?: string;
-} & React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <div className={`flex flex-col gap-1 ${className}`}>
-      <label htmlFor={name} className="text-[11px] font-medium uppercase tracking-wide text-foreground-muted">
-        {label}
-      </label>
-      <input id={name} name={name} className={input} {...rest} />
-      {error ? <span className="text-[11px] text-foreground">{error}</span> : null}
-    </div>
   );
 }
 

@@ -1,6 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
-import { expect, signUp, test } from "./fixtures";
+import { blockingViolations, expect, signUp, test } from "./fixtures";
 
 /**
  * Buracos do storefront público: navegação por categoria (a trilha do produto)
@@ -8,16 +6,6 @@ import { expect, signUp, test } from "./fixtures";
  * download de dados da conta (LGPD). Tudo por papel/rótulo, para sobreviver ao
  * redesenho em curso.
  */
-
-/** Violações de acessibilidade que impedem o uso (serious/critical). */
-async function blockingViolations(page: Page): Promise<string[]> {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-    .analyze();
-  return violations
-    .filter((v) => v.impact === "serious" || v.impact === "critical")
-    .map((v) => `${v.id} (${v.impact}): ${v.nodes.length}× — ${v.nodes[0]?.target.join(" ")}`);
-}
 
 test.describe("categoria", () => {
   test.beforeEach(async ({ page }) => {
@@ -28,7 +16,7 @@ test.describe("categoria", () => {
 
   test("trilha do produto leva à categoria, que lista itens e é acessível", async ({ page }) => {
     await page.goto("/produtos");
-    await page.locator('a[href^="/produto/"]').first().click();
+    await page.getByRole("article").first().getByRole("link").first().click();
     await expect(page).toHaveURL(/\/produto\//);
 
     // A trilha é "Inventário / <Categoria> / <SKU>": o 2º link é a categoria.

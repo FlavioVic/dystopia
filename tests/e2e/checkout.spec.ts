@@ -33,6 +33,10 @@ test.describe("checkout", () => {
     // se atualiza sozinha até a saga terminar.
     await expect(page.getByRole("heading", { name: "Aquisição registrada." })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Pago", { exact: true })).toBeVisible();
+    // O desfecho troca a frase da região viva (anunciada ao leitor de tela), e o
+    // aviso de "atualiza sozinha" sai junto com o relógio.
+    await expect(page.getByRole("status").filter({ hasText: "O pagamento foi aprovado" })).toBeVisible();
+    await expect(page.getByText("Esta página se atualiza sozinha.")).toHaveCount(0);
     // O andamento são os eventos do pedido, na língua do cliente — não os passos da saga.
     await expect(page.getByText("Pedido recebido")).toBeVisible();
     await expect(page.getByText("Pagamento aprovado")).toBeVisible();
@@ -72,6 +76,42 @@ test.describe("checkout", () => {
     expect(response?.status()).toBe(404);
     await expect(otherPage.getByRole("heading", { name: "Registro inexistente" })).toBeVisible();
     await other.close();
+  });
+});
+
+test.describe("login que volta para a origem", () => {
+  test("visitante: carrinho → finalizar → entrar → volta ao checkout com o item", async ({ page, browser }) => {
+    // A conta nasce noutro navegador: aqui a pessoa é visitante até entrar.
+    const elsewhere = await browser.newContext();
+    const customer = await signUp(await elsewhere.newPage());
+    await elsewhere.close();
+
+    await addFirstProductToCart(page);
+    await page.goto("/carrinho");
+    await page.getByRole("link", { name: "Prosseguir para aquisição" }).click();
+    await expect(page).toHaveURL(/\/entrar\?volta=%2Fcheckout$/);
+    // Quem ainda não tem conta leva o destino para o cadastro também.
+    await expect(page.getByRole("link", { name: "Abrir registro" })).toHaveAttribute(
+      "href",
+      "/cadastro?volta=%2Fcheckout",
+    );
+
+    await page.getByLabel("E-mail", { exact: true }).fill(customer.email);
+    await page.getByLabel("Senha", { exact: true }).fill(customer.password);
+    await page.getByRole("button", { name: "Identificar-se" }).click();
+
+    // De volta ao checkout, com o carrinho de visitante já na conta.
+    await expect(page).toHaveURL(/\/checkout$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Aquisição" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Confirmar aquisição" })).toBeVisible();
+  });
+
+  test("destino fora do site é ignorado: quem já entrou vai para a conta", async ({ page }) => {
+    await signUp(page);
+    for (const volta of ["//golpe.example", "https://golpe.example/checkout", "/\\golpe.example"]) {
+      await page.goto(`/entrar?volta=${encodeURIComponent(volta)}`);
+      await expect(page, volta).toHaveURL(/\/conta$/);
+    }
   });
 });
 

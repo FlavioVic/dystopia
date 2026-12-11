@@ -176,6 +176,10 @@
 
   html {
     color-scheme: dark;
+    /* O cabeçalho é fixo (h-16): rolar até uma âncora ou até o elemento que
+       recebeu foco pelo Tab não pode deixá-lo escondido embaixo dele (WCAG
+       2.4.11). As âncoras com `scroll-mt-*` somam a isto. */
+    scroll-padding-top: 5rem;
   }
 
   body {
@@ -447,8 +451,41 @@
   width: max-content;
   animation: marquee 48s linear infinite;
 }
-.marquee:hover .marquee-track {
+/* Para com o ponteiro em cima, com o foco dentro (o botão da faixa) e quando
+   a pessoa pausa (WCAG 2.2.2). Com movimento reduzido, nem começa. */
+.marquee:hover .marquee-track,
+.marquee:focus-within .marquee-track,
+.marquee[data-paused] .marquee-track {
   animation-play-state: paused;
+}
+
+/* Aviso de navegação (LinkPending): filete de ação no topo enquanto a página
+   pedida não chega. Começa invisível (navegação rápida não pisca), cresce
+   devagar e nunca "termina" sozinho — some quando a página nova monta. Com
+   movimento reduzido, a regra global zera a animação: o filete aparece inteiro
+   e parado. */
+@keyframes link-pending {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  10% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(0.9);
+  }
+}
+.link-pending {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 60;
+  height: 2px;
+  background: var(--primary);
+  transform-origin: left;
+  pointer-events: none;
+  animation: link-pending 6s var(--ease-out) 150ms both;
 }
 
 /* Vinheta do emblema (design system: MotionSting). Construção em steel

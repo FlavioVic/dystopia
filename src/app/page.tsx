@@ -11,12 +11,17 @@ import { getFeaturedProducts } from "@/lib/data/products";
 import { PORTFOLIO, PROFILE } from "@/lib/portfolio";
 import { PROCESS, SERVICES, TICKER } from "@/lib/services-catalog";
 import { canonical } from "@/lib/seo";
+import { LinkPending } from "@/components/LinkPending";
 
 export const metadata: Metadata = { alternates: canonical("/") };
 
 export default async function Home() {
   const featured = await getFeaturedProducts(4);
   const [lead, ...others] = PORTFOLIO;
+  // A seção da loja só existe com destaques; sem ela, o chamado final vira a
+  // 4ª de 4 — a régua não pode pular de "03" para "05".
+  const sections = featured.length > 0 ? 5 : 4;
+  const sectionIndex = (n: number) => `${String(n).padStart(2, "0")} / ${String(sections).padStart(2, "0")}`;
 
   return (
     <PageTransition className="flex flex-col">
@@ -77,7 +82,7 @@ export default async function Home() {
       <Sector tone="crimson" id="servicos">
         <Reveal>
           <SectionHeading
-            index="01 / 05"
+            index={sectionIndex(1)}
             label="Serviços"
             title="Intervenção técnica"
             action={
@@ -122,6 +127,7 @@ export default async function Home() {
                     →
                   </span>
                 </span>
+                <LinkPending />
               </Link>
             </Reveal>
           ))}
@@ -132,7 +138,7 @@ export default async function Home() {
       <Sector tone="graphite" id="portfolio">
         <Reveal>
           <SectionHeading
-            index="02 / 05"
+            index={sectionIndex(2)}
             label="Portfólio"
             title="Projetos entregues"
             action={
@@ -146,7 +152,9 @@ export default async function Home() {
         <Reveal className="mt-8">
           <article className="sweep group grid gap-8 border border-border-faint bg-background p-5 transition-colors hover:bg-background-elevated sm:p-8 lg:grid-cols-12">
             <Link href={`/portfolio#${lead.slug}`} className="lg:col-span-7">
-              <ProjectImage project={lead} priority sizes="(min-width: 1024px) 55vw, 90vw" />
+              {/* Sem `priority`: a seção fica abaixo da dobra, e a imagem pré-carregada
+                  disputava banda com o que é LCP de verdade (o hero). */}
+              <ProjectImage project={lead} sizes="(min-width: 1024px) 55vw, 90vw" />
             </Link>
             <div className="flex flex-col gap-5 lg:col-span-5">
               <div className="flex items-center justify-between">
@@ -189,7 +197,7 @@ export default async function Home() {
       {/* ---------------------------------------------------------- processo */}
       <Sector tone="bone">
         <Reveal>
-          <SectionHeading index="03 / 05" label="Procedimento" title="Como funciona" />
+          <SectionHeading index={sectionIndex(3)} label="Procedimento" title="Como funciona" />
         </Reveal>
         <ol className={`mt-8 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 ${gridFrame}`}>
           {PROCESS.map((p, i) => (
@@ -207,7 +215,7 @@ export default async function Home() {
         <section className="mx-auto w-full max-w-site px-4 pt-24 sm:px-6 lg:px-8">
           <Reveal>
             <SectionHeading
-              index="04 / 05"
+              index={sectionIndex(4)}
               label="Loja"
               title="Hardware registrado"
               action={
@@ -233,7 +241,7 @@ export default async function Home() {
         <div className="bg-primary text-primary-foreground">
           <Reveal className="mx-auto flex max-w-site flex-col items-start gap-8 px-4 py-16 sm:px-6 lg:flex-row lg:items-end lg:justify-between lg:px-8">
             <div>
-              <p className="label opacity-80">05 / 05 — Protocolo aberto</p>
+              <p className="label opacity-80">{sectionIndex(sections)} — Protocolo aberto</p>
               <h2 className="display-2 mt-4 text-[26px] leading-[34px] sm:text-[40px] sm:leading-[48px]">
                 Registre sua solicitação.
               </h2>

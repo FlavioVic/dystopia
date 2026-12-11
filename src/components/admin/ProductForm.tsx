@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
+import { fieldA11y, fieldErrorId } from "@/components/Kit";
+import { useFocusFirstError } from "@/components/useFocusFirstError";
 import type { AdminFormState } from "@/lib/actions/admin";
 
 type Cat = { id: string; name: string };
@@ -36,9 +38,11 @@ export function ProductForm({
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const e = state?.errors ?? {};
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusFirstError(formRef, state);
 
   return (
-    <form action={formAction} className="flex flex-col gap-5">
+    <form ref={formRef} action={formAction} className="flex flex-col gap-5">
       {state?.message ? (
         <p className="rounded-lg border border-signal bg-signal px-3 py-2 text-sm text-on-signal">{state.message}</p>
       ) : null}
@@ -52,7 +56,12 @@ export function ProductForm({
           <label htmlFor="categoryId" className={label}>
             Categoria
           </label>
-          <select id="categoryId" name="categoryId" defaultValue={defaults.categoryId ?? ""} className={input}>
+          <select
+            name="categoryId"
+            defaultValue={defaults.categoryId ?? ""}
+            {...fieldA11y("categoryId", e.categoryId)}
+            className={input}
+          >
             <option value="" disabled>
               Escolha…
             </option>
@@ -62,7 +71,11 @@ export function ProductForm({
               </option>
             ))}
           </select>
-          {e.categoryId ? <span className="text-[11px] text-foreground">{e.categoryId}</span> : null}
+          {e.categoryId ? (
+            <span id={fieldErrorId("categoryId")} className="text-[11px] text-foreground">
+              {e.categoryId}
+            </span>
+          ) : null}
         </div>
         <Field
           name="price"
@@ -91,13 +104,17 @@ export function ProductForm({
             Descrição
           </label>
           <textarea
-            id="description"
             name="description"
             rows={4}
             defaultValue={defaults.description}
+            {...fieldA11y("description", e.description)}
             className={input}
           />
-          {e.description ? <span className="text-[11px] text-foreground">{e.description}</span> : null}
+          {e.description ? (
+            <span id={fieldErrorId("description")} className="text-[11px] text-foreground">
+              {e.description}
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -158,8 +175,12 @@ function Field({
       <label htmlFor={name} className={label}>
         {labelText}
       </label>
-      <input id={name} name={name} className={input} {...rest} />
-      {error ? <span className="text-[11px] text-foreground">{error}</span> : null}
+      <input name={name} className={input} {...rest} {...fieldA11y(name, error)} />
+      {error ? (
+        <span id={fieldErrorId(name)} className="text-[11px] text-foreground">
+          {error}
+        </span>
+      ) : null}
     </div>
   );
 }

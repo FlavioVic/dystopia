@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { buttonPrimary, buttonSecondary } from "@/components/Kit";
 import { OrderTimeline } from "@/components/OrderTimeline";
 import { viewOrder } from "@/composition/web";
-import { getCurrentUser } from "@/lib/data/auth";
+import { requireUser } from "@/lib/data/auth";
 import { formatPriceCents, paymentMethodLabel } from "@/lib/format";
 import { describeCancellation } from "@/lib/order-status";
 import { PRIVATE_PAGE } from "@/lib/seo";
@@ -36,8 +36,7 @@ const providerLabel: Record<string, string> = {
  */
 export default async function OrderPage(props: PageProps<"/pedido/[orderNumber]">) {
   const { orderNumber } = await props.params;
-  const user = await getCurrentUser();
-  if (!user) redirect("/entrar");
+  const user = await requireUser(`/pedido/${encodeURIComponent(orderNumber)}`);
 
   const view = await viewOrder(orderNumber, user.id);
   if (!view) notFound();
@@ -61,7 +60,7 @@ export default async function OrderPage(props: PageProps<"/pedido/[orderNumber]"
       title: "Processando aquisição.",
       badge: "Em processamento",
       badgeClass: "",
-      description: "O pagamento está em verificação. Esta página se atualiza sozinha.",
+      description: "O pagamento está em verificação.",
     },
     failed: {
       title: "Aquisição não concluída.",
@@ -73,14 +72,18 @@ export default async function OrderPage(props: PageProps<"/pedido/[orderNumber]"
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      {/* Todo pedido passa por aqui: o pagamento é remoto e responde em ~1–2 s.
-          Intervalo curto para não somar 3 s de espera a cada compra; 60 ticks
-          mantém a mesma janela de 1 min antes de parar. */}
-      {state === "processing" ? <AutoRefresh intervalMs={1_000} maxTicks={60} /> : null}
-
       <p className="label text-foreground-muted">Pedido / {order.orderNumber}</p>
       <h1 className="display-2 mt-4 text-[26px] leading-[34px] sm:text-[40px] sm:leading-[48px]">{header.title}</h1>
-      <p className="mt-4 max-w-xl text-base leading-relaxed text-foreground-muted">{header.description}</p>
+      {/* Região viva: a página se atualiza sozinha, e quando o pedido sai de
+          "processando" a frase troca no mesmo elemento — o leitor de tela anuncia
+          o desfecho sem a pessoa ter que procurar. */}
+      <p role="status" className="mt-4 max-w-xl text-base leading-relaxed text-foreground-muted">
+        {header.description}
+      </p>
+      {/* Todo pedido passa por aqui: o pagamento é remoto e responde em ~1–2 s.
+          Intervalo curto para não somar 3 s de espera a cada compra; 60 ticks
+          mantém a mesma janela de 1 min antes de parar (e o aviso diz quando parou). */}
+      {state === "processing" ? <AutoRefresh intervalMs={1_000} maxTicks={60} /> : null}
 
       <div className="mt-10 border border-border-faint bg-background-elevated">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-faint px-5 py-3 text-xs">

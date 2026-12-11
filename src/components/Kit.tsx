@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
 
 /**
  * Kit da linguagem gráfica (design system DYSTOPIA). Cada peça tem um
@@ -119,8 +119,10 @@ export function Sector({
   const surface = tone === "obsidian" ? "" : `sector-${tone}`;
   // Grafite encosta em obsidian dos dois lados: a régua marca o limite.
   const edge = tone === "graphite" ? "border-y border-border-faint" : "";
+  // O `scroll-padding-top` do <html> já desconta o cabeçalho fixo; a margem
+  // aqui é só o respiro (o total segue o de antes, 6rem).
   return (
-    <section id={id} className={`scroll-mt-24 ${surface} ${edge}`}>
+    <section id={id} className={`scroll-mt-4 ${surface} ${edge}`}>
       <div
         className={`mx-auto w-full ${narrow ? "max-w-4xl" : "max-w-site"} px-4 ${compact ? "py-10 sm:py-12" : "py-16 sm:py-20"} sm:px-6 lg:px-8 ${className}`}
       >
@@ -178,6 +180,100 @@ export function FieldError({ message, id }: { message?: string; id?: string }) {
       <span aria-hidden="true" className="h-2 w-2 shrink-0 bg-signal" />
       {message}
     </p>
+  );
+}
+
+/** Id do erro e da dica de um campo: o controle aponta para eles por `aria-describedby`. */
+export const fieldErrorId = (id: string) => `${id}-erro`;
+export const fieldHintId = (id: string) => `${id}-dica`;
+
+/**
+ * Atributos que ligam o controle ao que se diz sobre ele: `aria-invalid` com
+ * erro, e `aria-describedby` apontando para a mensagem (e a dica). O leitor de
+ * tela lê o erro ao focar o campo, e o `useFocusFirstError` acha o campo pelo
+ * `aria-invalid`. Para controle fora do `Field` (select, campos do painel).
+ */
+export function fieldA11y(id: string, error?: string, hasHint = false) {
+  const describedBy = [error ? fieldErrorId(id) : null, hasHint ? fieldHintId(id) : null].filter(Boolean).join(" ");
+  return {
+    id,
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": describedBy || undefined,
+  } as const;
+}
+
+type FieldFrame = {
+  id: string;
+  label: ReactNode;
+  error?: string;
+  /** Texto de apoio fixo embaixo do campo (formato, para que serve). */
+  hint?: ReactNode;
+  className?: string;
+  controlClassName?: string;
+};
+
+function FieldShell({
+  id,
+  label,
+  error,
+  hint,
+  className = "",
+  children,
+}: Omit<FieldFrame, "controlClassName"> & { children: ReactNode }) {
+  return (
+    <div className={`flex flex-col gap-1.5 ${className}`}>
+      <label htmlFor={id} className={fieldLabelClass}>
+        {label}
+      </label>
+      {children}
+      {hint ? (
+        <p id={fieldHintId(id)} className="text-xs leading-relaxed text-foreground-muted">
+          {hint}
+        </p>
+      ) : null}
+      <FieldError id={fieldErrorId(id)} message={error} />
+    </div>
+  );
+}
+
+/**
+ * Campo do kit: rótulo de verdade (não só placeholder), controle e erro
+ * ligados por `fieldA11y`. Um lugar só, para todo formulário falar igual.
+ */
+export function Field({
+  id,
+  label,
+  error,
+  hint,
+  className,
+  controlClassName = "",
+  ...input
+}: FieldFrame & Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "className">) {
+  return (
+    <FieldShell id={id} label={label} error={error} hint={hint} className={className}>
+      <input {...input} {...fieldA11y(id, error, Boolean(hint))} className={`${inputClass} ${controlClassName}`} />
+    </FieldShell>
+  );
+}
+
+/** O mesmo campo, em várias linhas. */
+export function TextAreaField({
+  id,
+  label,
+  error,
+  hint,
+  className,
+  controlClassName = "",
+  ...textarea
+}: FieldFrame & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "id" | "className">) {
+  return (
+    <FieldShell id={id} label={label} error={error} hint={hint} className={className}>
+      <textarea
+        {...textarea}
+        {...fieldA11y(id, error, Boolean(hint))}
+        className={`${inputClass} ${controlClassName}`}
+      />
+    </FieldShell>
   );
 }
 

@@ -7,6 +7,7 @@ import { WishlistHeart } from "@/components/WishlistHeart";
 import { isLowStock } from "@/lib/catalog-rules";
 import { discountPercent, formatPriceCents, installmentText } from "@/lib/format";
 import { isTechnicalPlate } from "@/lib/product-media";
+import { LinkPending } from "@/components/LinkPending";
 
 type ProductCardData = {
   id: string;
@@ -39,14 +40,18 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
     <article
       className={`sweep group relative flex flex-col bg-background transition-colors hover:bg-background-elevated ${gridCell}`}
     >
-      {/* Nome no próprio link: produto sem imagem deixaria um link vazio para o leitor de tela.
+      {/* A foto leva ao mesmo produto que o nome, logo abaixo: para teclado e
+          leitor de tela, dois links iguais por card dobravam as paradas de Tab
+          (48 numa listagem de 24). Ela fica só para o mouse/toque — fora da
+          ordem de Tab e da árvore de acessibilidade —, e o link do nome é o do card.
           Sem prefetch: uma listagem tem 24 cards, e cada rota de produto é
           dinâmica (nonce da CSP), então o prefetch padrão renderizava as 24
           páginas no servidor só por elas aparecerem na grade. */}
       <Link
         prefetch={false}
         href={`/produto/${product.slug}`}
-        aria-label={product.name}
+        tabIndex={-1}
+        aria-hidden="true"
         className="relative block aspect-square overflow-hidden"
       >
         {image ? (
@@ -64,6 +69,7 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
             }
           />
         ) : null}
+        <LinkPending />
       </Link>
 
       {/* No canto da foto só o que é curto: no celular o card tem ~179px, e
@@ -89,6 +95,7 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
           <h3 className="line-clamp-2 min-h-10 text-sm leading-5 text-foreground group-hover:underline group-hover:underline-offset-4">
             {product.name}
           </h3>
+          <LinkPending />
         </Link>
 
         {product.ratingCount > 0 ? (

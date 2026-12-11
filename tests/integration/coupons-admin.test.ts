@@ -9,6 +9,7 @@ import { after, beforeEach, describe, it } from "node:test";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { coupons } from "@/db/schema";
+import { getActiveCoupons, getCouponInForce } from "@/lib/data/products";
 import { PermanentError } from "@/shared/errors";
 import { consumeCoupon, createCoupon, resolveCoupon, setCouponActive, updateCoupon } from "@/services/coupons";
 import { closeDatabase, resetDatabase } from "../helpers/db";
@@ -125,5 +126,30 @@ describe("cupom no admin", () => {
     const vencido = await resolveCoupon(db, "VENCIDO", 20_000);
     assert.equal(vencido.ok, false);
     if (!vencido.ok) assert.equal(vencido.reason, "expired");
+  });
+
+  it("a vitrine só anuncia cupom que o checkout aceitaria agora", async () => {
+    const day = 86_400_000;
+    await createCoupon(db, { ...input, code: "VALE" });
+    await createCoupon(db, { ...input, code: "PAUSADO", isActive: false });
+    await createCoupon(db, { ...input, code: "FUTURO", validFrom: new Date(Date.now() + day) });
+    await createCoupon(db, {
+      ...input,
+      code: "VENCIDO",
+      validFrom: new Date(Date.now() - 2 * day),
+      validUntil: new Date(Date.now() - day),
+    });
+    const { couponId } = await createCoupon(db, { ...input, code: "ESGOTADO", maxUsage: 1 });
+    await consumeCoupon(db, couponId);
+
+    // "Cupons em vigor" (produto, assistente) e a faixa do topo leem a mesma regra.
+    assert.deepEqual(
+      (await getActiveCoupons()).map((coupon) => coupon.code),
+      ["VALE"],
+    );
+    assert.equal((await getCouponInForce("VALE"))?.code, "VALE");
+    for (const code of ["PAUSADO", "FUTURO", "VENCIDO", "ESGOTADO", "NAOEXISTE"]) {
+      assert.equal(await getCouponInForce(code), null, code);
+    }
   });
 });
