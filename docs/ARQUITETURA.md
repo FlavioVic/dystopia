@@ -116,9 +116,10 @@ falha depois do pivô → NUNCA desfaz: tenta de novo (8 tentativas) e, se não
                     andar, a saga para em `halted` até alguém retomar
 falha transitória → retry com backoff; a saga SEGURA o lease até a hora do
                     retry, então mensagem duplicada não adianta a tentativa; no
-                    passo remoto quem tenta de novo é o processo de pagamentos,
-                    e na última tentativa ele RESPONDE com falha (a saga não
-                    espera para sempre)
+                    passo remoto quem tenta de novo é o processo de pagamentos;
+                    na última tentativa ele RESPONDE com falha só se é certo
+                    que nada foi cobrado — senão a cobrança fica pendente e a
+                    consulta de status decide (a saga não desfaz às cegas)
 ```
 
 A saga roda na versão da definição com que começou (`sagas.definition_version`).
@@ -167,7 +168,9 @@ dead-letter-exchange de volta para a de trabalho) e a DLQ `<p>.<fila>.dlq`. `<p>
    reconciliação) reaproveita o log. Efeito externo precisa de chave de
    idempotência (ex.: `payments.idempotency_key`).
 4. **Tentativa é contada antes de executar** — crash no meio não vira retry
-   infinito.
+   infinito: a tentativa que passaria do máximo não executa (o passo falha
+   com `attempts_exhausted`; na compensação, a saga vai para `failed`). Vale
+   para aplicar e para desfazer, cada um com o seu contador.
 5. **Erro tem taxonomia** (`src/shared/errors.ts`): `PermanentError` (regra
    de negócio → compensa já, ou para em `halted` depois do pivô) vs
    `RetryableError` (transitório → backoff). Erro desconhecido é tratado como
@@ -195,7 +198,10 @@ dead-letter-exchange de volta para a de trabalho) e a DLQ `<p>.<fila>.dlq`. `<p>
     (`{ reason: "payment_declined" }`) e só a tela traduz (`describeCancellation`).
     Máquina e evento moram em `src/lib/order-status.ts` + `services/orders`
     (`transitionOrder`, `markOrderCancelled`). Não faça `update orders set
-    status` na mão: o pedido mudaria sem deixar histórico.
+    status` na mão: o pedido mudaria sem deixar histórico. `transitionOrder`
+    grava com `WHERE status = <o que leu>` (escrita concorrente não é
+    sobrescrita). Enquanto a saga do pedido pode mexer nele, o painel não
+    muda o status (`manualStatusLock`, aplicado em `application/admin-orders.ts`).
 11. Arquivo `"use server"` só pode exportar função async — constante, tipo e
     função sync vão para outro módulo. É por isso que validação de formulário
     mora em `lib/validation/*` (product, review, address, coupon, variant),

@@ -1,0 +1,1 @@
+ALTER TABLE "sagas" ADD COLUMN "failure_code" text;
