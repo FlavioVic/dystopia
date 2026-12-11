@@ -76,9 +76,9 @@ desligar a flag.
    SEED_ALLOW_REMOTE=1 SEED_ADMIN_PASSWORD="$(openssl rand -base64 24)" npm run db:seed
    ```
 
-   Guarde a senha gerada num gerenciador antes — o seed não a imprime. Toda
-   migration nova depois disso: o mesmo `npm run db:migrate`, antes do deploy
-   que depende dela.
+   Guarde a senha gerada num gerenciador antes — o seed não a imprime. Daí em
+   diante, migration nova é aplicada pelo portão de deploy (passo 5), antes
+   de cada deploy.
 5. Crie o **usuário do app** — o que a Vercel usa. Ele só lê e grava linha:
    não apaga nem cria tabela, não lê o histórico de migrations
    (`src/db/app-role.ts`, provado em `tests/integration/db-app-role.test.ts`).
@@ -150,12 +150,13 @@ desligar a flag.
        passando disso o Blob bloqueia, não cobra. Sem o store, o painel avisa
        que o armazenamento não está configurado (o resto funciona).
 3. Deploy. O `vercel.json` fixa as funções em `iad1` e registra o cron.
-4. Com o repositório conectado (Settings → Git, ou `vercel git connect`), cada
-   push na `main` publica sozinho. Migration nova continua manual: rode
-   `npm run db:migrate` contra o Neon **antes** do push que depende dela.
-   As outras branches não geram deploy (`git.deploymentEnabled` no
-   `vercel.json`): as variáveis existem só em Production, então uma prévia
-   falharia no build — e a branch já é verificada pelo CI.
+4. Com o repositório conectado (Settings → Git, ou `vercel git connect`), a
+   Vercel enxerga os commits mas **não publica sozinha**
+   (`"git": { "deploymentEnabled": false }` no `vercel.json`): quem publica a
+   `main` é o portão de deploy (passo 5), depois da CI verde e das
+   migrations. As outras branches também não geram deploy: as variáveis
+   existem só em Production, então uma prévia falharia no build — e a branch
+   já é verificada pelo CI.
 5. **Analytics**: aba *Analytics* do projeto → *Enable* (grátis no Hobby). O
    script já está no layout e só carrega na Vercel.
 6. **Primeiro acesso ao painel**: entre como admin. Sem autenticador, a loja
@@ -239,6 +240,89 @@ lista de notificações do painel); no modo sandbox vai para o
 `EMAIL_REDIRECT_TO`. Limite: o e-mail passa pelo RabbitMQ, então o alerta de
 **broker fora** só sai quando ele volta (com a hora em que foi detectado);
 na hora, ele aparece no resumo do job do GitHub e no painel.
+
+## 5. Portão de deploy (CI verde → migrations → Vercel)
+
+A Vercel não publica mais a `main` no push. Quem publica é o workflow
+`.github/workflows/deploy.yml`, quando a CI de um push na `main` termina
+verde (testes, build e e2e):
+
+1. confere que o commit testado ainda é o último da `main` — se não for, sai
+   sem fazer nada, e o deploy fica com o commit mais novo, depois da CI dele;
+2. roda `npm run db:migrate` nos dois bancos, com as strings diretas do dono;
+3. chama o **Deploy Hook** da Vercel, que publica a `main`.
+
+Nada chega à produção sem CI verde, e a migration roda sempre antes do código
+que depende dela, sem ninguém precisar lembrar. Tudo acontece no Environment
+`producao` do GitHub, o único lugar com os secrets.
+
+### Configurar — antes de mesclar o PR que trouxe isto
+
+A ordem importa. Mesclado sem esta configuração, **a produção para de
+atualizar**: o site segue no ar com o último deploy, e o workflow *Deploy*
+falha dizendo o que falta.
+
+1. **Vercel → Deploy Hook.** Projeto → *Settings → Git → Deploy Hooks*: nome
+   `github-actions`, branch `main` → *Create Hook*. Copie a URL
+   (`https://api.vercel.com/v1/integrations/deploy/prj_…/…`). Ela é um
+   segredo: quem tem a URL dispara deploy.
+2. **Confira que o hook funciona com o deploy automático desligado.** A
+   documentação da Vercel não diz isso com todas as letras (só avisa que o
+   antigo `github.enabled = false` bloqueava os hooks). Dá para testar sem
+   tocar na produção: crie um segundo hook apontando para a **branch do PR**
+   (o `vercel.json` dela já tem `deploymentEnabled: false`) e chame
+   `curl -X POST '<url do hook de teste>'`. Apareceu um deployment novo
+   (Preview) em *Deployments*, mesmo que o build falhe por falta das
+   variáveis (que só existem em Production)? Então o hook passa. Apague o
+   hook de teste e esse deployment. **Não apareceu nada:** não mescle o
+   commit do portão (é o último do PR e sai sozinho, sem levar os outros).
+3. **GitHub → Environment.** *Settings → Environments → New environment* →
+   `producao`:
+   - *Deployment branches and tags* → *Selected branches and tags* → `main`.
+     Só workflow rodando na `main` lê estes secrets;
+   - opcional: *Required reviewers* → você. Cada deploy passa a esperar um
+     clique em *Review deployments*; sem isso, é automático;
+   - *Environment secrets*:
+
+     | Secret | Valor |
+     |---|---|
+     | `NEON_OWNER_URL` | string **direta** do dono, banco da loja (passo 1.2: sem `-pooler`, com `sslmode=verify-full`) |
+     | `NEON_OWNER_PAYMENTS_URL` | a mesma, com `/dystopia_payments` no lugar do nome do banco |
+     | `VERCEL_DEPLOY_HOOK_URL` | a URL do item 1 |
+
+4. **Mescle.** O merge não publica sozinho: a CI da `main` roda (uns 20 a 30
+   min, com o e2e) e, verde, dispara o *Deploy*. Confira em *Actions →
+   Deploy* (o resumo do job diz o commit e o job da Vercel) e na Vercel (um
+   deployment novo de Production).
+5. O *Deploy* falhou por falta de secret ou hook errado? Corrija e clique em
+   *Re-run jobs* naquela execução.
+
+### No dia a dia
+
+- **Publicar** = merge na `main`. Para publicar de novo o mesmo commit:
+  *Re-run jobs* na última execução do *Deploy* (roda a migration de novo, o
+  que não faz nada se não há migration nova). *Redeploy* na Vercel também
+  funciona, mas não passa pela migration.
+- **Migration nova:** gere (`npm run db:generate`) e faça commit junto com o
+  código; o portão aplica antes do deploy. Ela é aditiva (cobrado em
+  `tests/unit/migration-safety.test.ts`), então o código que está no ar
+  segue funcionando entre a migration e o fim do build. Migration que falha
+  não pede deploy: a produção fica no anterior.
+- **Dois merges seguidos:** um deploy de cada vez; o do commit mais antigo vê
+  que a `main` andou e sai, e o mais novo publica os dois.
+- **Limite:** o Deploy Hook publica o último commit da `main`, não um commit
+  escolhido. O workflow confere de novo logo antes de chamar, mas sobra uma
+  janela de segundos (um merge entre a conferência e a Vercel buscar a
+  `main`) em que o código novo sobe antes da migration dele; o deploy dele
+  chega minutos depois e corrige. Fechar de vez pediria a CLI da Vercel com
+  token (deploy de um commit exato), um segredo com poder sobre o projeto
+  inteiro.
+- **Segurança:** a string do dono passa a morar também no GitHub — só no
+  Environment `producao`, só para a `main`. Workflow novo que use esse
+  Environment aparece no diff do PR; a aprovação manual é a trava a mais.
+  Trocar a senha do dono ou o hook: [`RECUPERACAO.md`](RECUPERACAO.md) › 4.
+- **Voltar ao modelo antigo:** reverta o commit do portão. O `vercel.json`
+  volta a publicar a `main` no push, e a migration volta a ser manual.
 
 ## Fora da Vercel
 
