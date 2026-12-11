@@ -160,8 +160,8 @@ rodar sem confirmação explícita e senha de admin forte.
 Antes de commitar, `npm run lint` e `npx tsc --noEmit` precisam ficar limpos.
 A formatação é do Prettier: `npm run format` escreve e `npm run format:check`
 só confere. A config (`.prettierrc.json` + `.editorconfig`) foi calibrada para
-casar com o estilo que o código já usa; a reformatação em massa ficou de
-propósito para um passo isolado, num commit só.
+casar com o estilo que o código já usava, e a reformatação em massa saiu
+sozinha, num commit só (#71).
 
 ## Testes
 
@@ -226,7 +226,7 @@ O que protege a loja exposta na internet, e onde cada coisa mora:
 | Senha do admin vazada | **MFA obrigatório no painel** (`services/mfa`): TOTP (RFC 6238, testado com os vetores do RFC), segredo cifrado no banco (AES-256-GCM, ligado ao id da conta), código que não vale duas vezes nem em dois logins simultâneos (UPDATE condicional), 10 códigos de recuperação de uso único, limite de 5 tentativas / 15 min e 20 / dia por conta |
 | Admin rebaixado mantendo acesso | Papel e MFA são relidos do banco a cada request (uma query: sessão + usuário + MFA) |
 | Injeção de SQL ou `DATABASE_URL` vazada | O app conecta como `dystopia_app` (`src/db/app-role.ts`): só SELECT/INSERT/UPDATE/DELETE. Não apaga, cria nem esvazia tabela (provado em `tests/integration/db-app-role.test.ts`); migrations rodam com outra conexão, a do dono |
-| Ver/alterar dado alheio | Toda action de endereço, carrinho, pedido e avaliação filtra pelo dono; action de admin chama `ensureAdmin()` |
+| Ver/alterar dado alheio | Toda action de endereço, carrinho, pedido e avaliação filtra pelo dono; action do painel chama `ensureAdmin()` |
 | Clickjacking e afins | `frame-ancestors 'none'`, `X-Frame-Options`, `nosniff`, HSTS, `Referrer-Policy` (`next.config.ts`) |
 | Senha de demo em produção | O seed recusa banco remoto sem `SEED_ALLOW_REMOTE=1` e uma `SEED_ADMIN_PASSWORD` forte |
 
@@ -250,3 +250,13 @@ torna a varredura impraticável.
 - [`docs/AWS.md`](docs/AWS.md) — 2º ambiente na AWS em Pulumi (ECS Fargate, CloudFront, OIDC), custo zero com créditos, sobe e desce pelo Actions
 - [`docs/RECUPERACAO.md`](docs/RECUPERACAO.md) — o que fazer quando dá errado: deploy, dado apagado, fila, segredo vazado, admin sem celular
 - [`docs/FUNCIONALIDADES.md`](docs/FUNCIONALIDADES.md) — identidade visual, conta, painel admin e modelagem do banco
+
+## Roadmap
+
+O que vem depois mora junto do assunto, em quatro listas curtas. Este índice
+só aponta para elas:
+
+- [Backlog de refinamento](docs/ARQUITETURA.md#backlog-de-refinamento) — código: camadas de `src/lib/`, orquestrador, flags mais estritas do TypeScript
+- [O que eu faria com mais tempo ou tráfego](docs/DECISOES.md#o-que-eu-faria-com-mais-tempo-ou-tráfego) — produto e operação da loja
+- [Próximos passos](docs/AWS.md#próximos-passos) — o ambiente AWS
+- [Hardenings propostos](docs/SEGURANCA.md#hardenings-propostos-não-aplicados-risco-x-ganho) — segurança: o que foi avaliado e não aplicado, com o motivo

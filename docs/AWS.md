@@ -115,7 +115,9 @@ neon projects create --name dystopia-aws --region-id aws-us-east-1
 neon connection-string --project-id <id-do-projeto-novo> --database-name neondb --pooled false
 ```
 
-Guarde essa string (é a do **dono**). O banco de pagamentos e o usuário
+Guarde essa string (é a do **dono**), com `sslmode=require` trocado por
+`sslmode=verify-full`, como no [`DEPLOY.md`](DEPLOY.md): as URLs do app e de
+pagamentos saem dela e herdam o modo. O banco de pagamentos e o usuário
 `dystopia_app` são criados pela migração no primeiro "subir".
 
 ### 4. A base (`infra/bootstrap`)

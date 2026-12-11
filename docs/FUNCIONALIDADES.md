@@ -23,7 +23,8 @@ cidade: contenção, disciplina, permanência. No código, isso vira regra:
 - **Movimento** mecânico e curto, "entra, para": blocos revelados ao rolar,
   faixa contínua, linha vermelha no hover e o **clique mecânico** dos botões do
   kit (afundam 1px no toque e voltam). No hero da home, o emblema "The Gate" é
-  o `EmblemSting` em SVG — em bone, sem troca de cor (houve uma versão 3D,
+  o `EmblemSting` em SVG, em vermelho (`text-primary`): a construção se
+  desenha em steel e corta seco para o emblema sólido (houve uma versão 3D,
   revertida; ADR 21 em `DECISOES.md`). A navegação entre
   páginas da loja usa o `<ViewTransition>` **nativo do React 19** (sem
   biblioteca, sem furar a CSP): corte seco na saída, o novo conteúdo assenta no
@@ -52,7 +53,8 @@ grade com régua, campos de formulário) mora em `src/components/Kit.tsx`.
 
 | Rota | O que faz |
 |---|---|
-| `/conta` | Dados da conta e histórico de pedidos (com o status real de cada um) |
+| `/conta` | Dados da conta e histórico de pedidos (com o status real de cada um); no fim, privacidade: baixar os dados e excluir a conta |
+| `/conta/dados` | Download em JSON de tudo o que a loja guarda sobre a pessoa (LGPD: acesso e portabilidade), sem o hash da senha; sem login, 401 |
 | `/conta/enderecos` | Agenda de endereços: cadastrar, definir padrão, remover |
 | `/conta/seguranca` | Quantas sessões estão abertas e "sair dos outros aparelhos"; para o admin, o autenticador (cadastro por QR, códigos de recuperação, trocar de celular) |
 | `/favoritos` | Arquivo de favoritos ("Salvar" na vitrine e na página do produto) |
@@ -61,9 +63,13 @@ grade com régua, campos de formulário) mora em `src/components/Kit.tsx`.
 - **Avaliações**: quem está logado avalia direto na página do produto (1 a 5
   estrelas, título e comentário opcionais). As estrelas ficam vermelhas ao
   passar o mouse e ao escolher, com "N de 5" ao lado. Uma avaliação por pessoa por
-  produto — reenviar edita a sua. Quem já comprou o item ganha o selo *compra
+  produto — reenviar edita a sua. Quem já comprou o item ganha o selo *aquisição
   verificada* (checado contra pedidos pagos), e a média/contagem do produto são
   recalculadas na mesma transação da escrita.
+- **Excluir a conta** (LGPD, eliminação): em `/conta`, pedindo a senha de novo.
+  Apaga numa transação a conta, os endereços, os pedidos, as avaliações, os
+  favoritos, os pedidos de orçamento e os e-mails enviados
+  (`application/account-privacy.ts`). Admin e conta demo não se excluem.
 - **Endereços**: o endereço digitado no checkout entra na agenda, e os salvos
   aparecem como opção no próximo pedido. Endereço usado em pedido não pode ser
   removido (a FK é `RESTRICT` de propósito) — a interface explica em vez de
@@ -115,21 +121,27 @@ fora.
 | `/admin/produtos` | Lista com preço/estoque e toggles de "ativo" e "destaque" |
 | `/admin/produtos/novo` · `/admin/produtos/[id]` | Criar e editar produto, com variantes (tamanho/cor, SKU, preço e estoque próprios) e **galeria de até 10 fotos**: enviar (JPEG, PNG, WebP ou AVIF, até 3 MB), escolher a principal, ordenar, descrever e remover |
 | `/admin/cupons` · `/admin/cupons/novo` · `/admin/cupons/[id]` | Cupons: percentual ou valor fixo, pedido mínimo, limite de usos e validade |
+| `/admin/orcamentos` | Pedidos de orçamento dos serviços (protocolo, contato, detalhes) e o andamento de cada um: novo, em contato, fechado, arquivado |
 | `/admin/orquestracao` | Sagas, filas do RabbitMQ, outbox, DLQ (com reprocessamento), notificações e reconciliação |
 
 # Modelagem do banco
 
-19 tabelas: 15 do domínio (loja e serviços) + 4 da orquestração.
+Dois bancos. O da **loja** (`src/db/schema.ts`, migrations em `drizzle/`) e o
+de **pagamentos** (`src/services/payments/schema.ts`, migrations em
+`drizzle-payments/`), que só o processo de pagamentos lê. A cobrança saiu do
+banco da loja na migration `0015`; o pedido guarda só o resumo que veio na
+resposta (meio, status, provedor e id da transação).
 
 | Domínio | Tabelas |
 |---|---|
-| Usuários | `users`, `addresses` |
+| Contas e acesso | `users`, `addresses`, `sessions`, `known_devices`, `password_resets`, `mfa_credentials`, `mfa_recovery_codes`, `rate_limits` |
 | Catálogo | `categories`, `products`, `product_images`, `product_variants` |
 | Carrinho | `carts`, `cart_items` |
-| Pedidos | `orders`, `order_items`, `payments`, `coupons` |
+| Pedidos | `orders`, `order_items`, `order_events`, `coupons` |
 | Social | `reviews`, `wishlist_items` |
 | Serviços | `service_requests` |
 | Orquestração | `sagas`, `saga_steps`, `outbox`, `notifications` |
+| Banco de pagamentos | `payments` e a `outbox` dele |
 
 Decisões de design:
 
@@ -140,8 +152,8 @@ Decisões de design:
 - **Categorias hierárquicas** (`categories.parent_id` auto-referenciado) — dá para ter subcategorias no futuro sem migrar o schema de novo.
 - **Carrinho de visitante** (`carts.session_token` nullable junto de `user_id` nullable) — permite carrinho antes do login.
 - **Status de pedido é máquina de estados** (`src/lib/order-status.ts`): "entregue → pendente" não existe, nem no admin nem na saga.
-- **Chave de idempotência no pagamento** (`payments.idempotency_key`, unique) — reexecutar o passo não cria segunda cobrança.
-- Ver o schema completo comentado em [`src/db/schema.ts`](./src/db/schema.ts).
+- **Chave de idempotência no pagamento** (`payments.idempotency_key`, unique, no banco de pagamentos) — reexecutar o passo não cria segunda cobrança.
+- Ver os schemas completos, comentados, em [`src/db/schema.ts`](../src/db/schema.ts) e [`src/services/payments/schema.ts`](../src/services/payments/schema.ts).
 
 **Galeria na loja.** A página do produto mostra todas as fotos: setas e
 contador na foto grande, miniaturas que rolam de lado no celular, e clique na

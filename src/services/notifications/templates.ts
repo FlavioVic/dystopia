@@ -12,7 +12,7 @@
  * `escapeHtml`: o formulário de orçamento é público.
  */
 
-import { formatPriceCents } from "@/lib/format";
+import { formatPriceCents, paymentMethodLabel } from "@/lib/format";
 import { CONTACT_EMAIL, SITE_URL } from "@/lib/site";
 
 export type EmailContent = { subject: string; text: string; html: string };
@@ -94,13 +94,6 @@ function layout(input: {
 </table></td></tr></table></body></html>`;
 }
 
-const PAYMENT_LABELS: Record<string, string> = {
-  pix: "Pix",
-  boleto: "Boleto",
-  credit_card: "Cartão",
-  paypal: "PayPal",
-};
-
 export type OrderConfirmationEmailInput = {
   orderNumber: string;
   customerName: string;
@@ -113,7 +106,7 @@ export function orderConfirmationEmail(input: OrderConfirmationEmailInput, siteU
   // Voz da marca: declarativa, sem exclamação.
   const subject = `Aquisição ${input.orderNumber} registrada`;
   const orderUrl = `${siteUrl}/pedido/${encodeURIComponent(input.orderNumber)}`;
-  const payment = input.paymentMethod ? (PAYMENT_LABELS[input.paymentMethod] ?? input.paymentMethod) : null;
+  const payment = input.paymentMethod ? paymentMethodLabel(input.paymentMethod) : null;
 
   const text = [
     `${input.customerName}.`,

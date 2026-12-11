@@ -29,7 +29,7 @@ conta sozinho. Os detalhes de funcionamento estão em
 | 20 | [Senha nova conferida contra vazamentos](#20-senha-nova-conferida-contra-vazamentos) | Pwned Passwords por k-anonimato; a senha nunca sai do servidor |
 | 21 | [Emblema 3D com three.js, contido e desktop-only](#21-emblema-3d-com-threejs-contido-e-desktop-only) | **Revertida** — o resultado visual não convenceu; hero voltou ao SVG |
 | 22 | [Transições de página com View Transitions nativas](#22-transições-de-página-com-view-transitions-nativas) | React 19, zero biblioteca, sem violar a CSP |
-| 23 | [Prettier sem reformatação em massa](#23-prettier-sem-reformatação-em-massa) | Config pronta; o diff gigante fica para um passo isolado |
+| 23 | [Prettier sem reformatação em massa](#23-prettier-sem-reformatação-em-massa) | Config calibrada ao código; o diff gigante veio depois, num commit isolado (#71) |
 
 ---
 
@@ -490,7 +490,9 @@ o painel tomaria a conta.
   conhecido (decisão 18). Não entra sozinho: a pessoa faz login, com o código
   do autenticador se tiver;
 - limite por IP e por e-mail (ninguém lota a caixa de alguém), e a página do
-  link manda `Referrer-Policy: no-referrer`;
+  link leva `<meta name="referrer" content="no-referrer">` (`metadata.referrer`
+  em `entrar/redefinir/page.tsx`), que nesta página vale por cima do
+  `Referrer-Policy` do site;
 - a conta demo não troca de senha: ela está publicada.
 
 **Alternativas.**
@@ -542,13 +544,17 @@ A revisão de segurança inteira, com os outros achados, está em
 
 ## 21. Emblema 3D com three.js, contido e desktop-only
 
-> **Revertida (2026-11-10).** Implementada com todas as cercas abaixo e com os
-> números dentro do previsto, mas o resultado visual não convenceu em produção:
-> o relevo com parallax ficou aquém do emblema SVG, que é mais nítido e mais
-> fiel à identidade. O hero voltou ao `EmblemSting` e `three` /
-> `@react-three/fiber` saíram do projeto. A decisão fica registrada pelo
-> processo (como conter 3D sem furar LCP/mobile) e pela lição: acabamento
-> decorativo se julga pelo resultado na tela, não pelo custo bem pago.
+> **Revertida (2026-11-10, #72).** Implementada com todas as cercas abaixo e
+> com os números dentro do previsto, mas o resultado visual não convenceu em
+> produção: o relevo com parallax ficou aquém do emblema SVG, que é mais nítido
+> e mais fiel à identidade. O hero voltou ao `EmblemSting` (SVG, em vermelho,
+> como antes do 3D) e `three` / `@react-three/fiber` saíram do projeto, junto
+> com `src/components/hero/` — os caminhos citados abaixo só existem no
+> histórico (#69). Do mesmo PR ficaram as transições de página (decisão 22) e
+> o clique mecânico dos botões, que não dependiam do 3D. A decisão fica
+> registrada pelo processo (como conter 3D sem furar LCP/mobile) e pela lição:
+> acabamento decorativo se julga pelo resultado na tela, não pelo custo bem
+> pago.
 
 **Problema.** O hero da home é a primeira tela de um projeto de portfólio e
 precisa ter acabamento de produto. O emblema "The Gate" é a marca da loja; uma
@@ -615,6 +621,11 @@ mão — um detalhe a lembrar ao mexer na animação.
 
 ## 23. Prettier sem reformatação em massa
 
+> **Passo seguinte aplicado (2026-11-10).** A reformatação em massa saiu
+> no PR #71, num commit só e sem mudança de comportamento (tsc e lint limpos).
+> Desde então o código inteiro está dentro da config; o que segue é o
+> registro de por que ela veio separada.
+
 **Problema.** O projeto não tinha formatador declarado: o estilo era mantido no
 olho, e um colaborador novo (ou outra IDE) não tinha como reproduzi-lo. O
 reflexo seria rodar `prettier --write .` e commitar — mas isso reformata ~200
@@ -641,9 +652,8 @@ format`).
   respectivamente; cada uma é um PR de endurecimento próprio (ver o backlog
   P1–P6 em [`ARQUITETURA.md`](ARQUITETURA.md)).
 
-**Preço.** Uma dependência de dev e uma assimetria temporária: a config está
-pronta, mas o código só fica 100% dentro dela quando o commit de reformatação em
-massa rodar.
+**Preço.** Uma dependência de dev e uma assimetria temporária, que durou até
+o #71: a config ficou pronta antes de o código estar dentro dela.
 
 ## Perguntas prováveis
 
