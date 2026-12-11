@@ -17,7 +17,7 @@ import { startSaga } from "@/saga/runner";
 import { createAddress } from "@/services/addresses";
 import { createOrder, generateOrderNumber } from "@/services/orders";
 import { evaluateCoupon } from "@/services/coupons/rules";
-import { TEST_PAYMENT_TOKENS, type TestPaymentScenario } from "@/services/payments/contract";
+import { TEST_PAYMENT_TOKENS, type PaymentMethod, type TestPaymentScenario } from "@/services/payments/contract";
 import type { CheckoutFixture } from "./db";
 
 export type StartedCheckout = {
@@ -38,6 +38,9 @@ export async function startCheckout(
     useCoupon?: boolean;
     /** Simula uma saga que começou numa versão antiga da definição (em andamento num deploy). */
     definitionVersion?: number;
+    /** Token do meio de pagamento (ex.: `pm_…` para o Stripe falso dos testes). */
+    paymentToken?: string;
+    paymentMethod?: PaymentMethod;
   } = {},
 ): Promise<StartedCheckout> {
   const items = await db.query.cartItems.findMany({ where: eq(cartItems.cartId, fixture.cartId) });
@@ -105,13 +108,14 @@ export async function startCheckout(
       customerName: fixture.userName,
       customerEmail: fixture.userEmail,
       cartId: fixture.cartId,
-      paymentMethod: "pix",
+      paymentMethod: options.paymentMethod ?? "pix",
       totalCents,
       couponId,
       lines,
       ...(options.simulate && options.simulate !== "approve"
         ? { paymentToken: TEST_PAYMENT_TOKENS[options.simulate] }
         : {}),
+      ...(options.paymentToken ? { paymentToken: options.paymentToken } : {}),
     };
 
     const { sagaId } = await startSaga(tx, {

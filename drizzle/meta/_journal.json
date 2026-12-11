@@ -141,6 +141,20 @@
       "when": 1794408016787,
       "tag": "0019_wet_sandman",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796991594768,
+      "tag": "0020_curly_tenebrous",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797024124300,
+      "tag": "0021_curvy_kronos",
+      "breakpoints": true
     }
   ]
 }
