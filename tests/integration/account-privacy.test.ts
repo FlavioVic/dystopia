@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { notifications, orders, products, sagas, serviceRequests, users } from "@/db/schema";
 import { deleteAccount, exportAccountData } from "@/application/account-privacy";
+import { submitServiceRequest } from "@/application/service-requests";
 import { DEMO_ACCOUNT_EMAIL } from "@/lib/site";
 import { PermanentError } from "@/shared/errors";
 import { upsertReview } from "@/services/reviews";
@@ -114,6 +115,42 @@ describe("dados da conta", () => {
       (error) => error instanceof PermanentError && error.code === "demo_account",
     );
     assert.equal(await db.$count(users, eq(users.id, fixture.userId)), 1);
+  });
+
+  it("orçamento feito na conta demo nasce sem dono; o de uma conta comum fica com ela", async () => {
+    const own = await seedCheckoutFixture();
+    const demo = await seedCheckoutFixture();
+    await db.update(users).set({ email: DEMO_ACCOUNT_EMAIL }).where(eq(users.id, demo.userId));
+    const values = {
+      kind: "manutencao" as const,
+      name: "Visitante da demo",
+      email: "visitante@exemplo.com",
+      phone: "85999990000",
+      details: "PC desligando sozinho durante jogos.",
+    };
+
+    const fromDemo = await submitServiceRequest({ values, ip: "203.0.113.10", userId: demo.userId });
+    const fromOwn = await submitServiceRequest({ values, ip: "203.0.113.11", userId: own.userId });
+    assert.ok(fromDemo.ok && fromOwn.ok);
+
+    const ownerOf = async (protocol: string) =>
+      (await db.query.serviceRequests.findFirst({ where: eq(serviceRequests.protocol, protocol) }))?.userId;
+    assert.equal(await ownerOf(fromDemo.protocol), null, "o próximo visitante da demo não pode levar este pedido");
+    assert.equal(await ownerOf(fromOwn.protocol), own.userId);
+  });
+
+  it("o download da conta demo não traz orçamento, nem os gravados com dono antes da correção", async () => {
+    const { fixture, checkout } = await accountWithHistory();
+    await db.update(users).set({ email: DEMO_ACCOUNT_EMAIL }).where(eq(users.id, fixture.userId));
+
+    const data = await exportAccountData(fixture.userId);
+
+    assert.deepEqual(data?.orcamentos, []);
+    assert.deepEqual(
+      data?.pedidos.map((o) => o.orderNumber),
+      [checkout.orderNumber],
+      "o resto continua (risco aceito: a demo é compartilhada)",
+    );
   });
 
   it("admin não se exclui por aqui", async () => {

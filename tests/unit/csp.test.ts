@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildCsp } from "@/lib/csp";
+import { config } from "@/proxy";
 
 function directive(csp: string, name: string): string[] {
   const found = csp.split("; ").find((part) => part.startsWith(`${name} `));
@@ -34,5 +35,17 @@ describe("CSP", () => {
     const csp = buildCsp("n");
     assert.deepEqual(directive(csp, "frame-src"), ["https://js.stripe.com", "https://hooks.stripe.com"]);
     assert.ok(directive(csp, "connect-src").includes("https://api.stripe.com"));
+  });
+
+  it("o proxy (que põe a CSP com nonce) pega toda página, inclusive /portfolio, e pula os arquivos de public/", () => {
+    // O `source` é um path-to-regexp com um grupo em regex pura: vale como RegExp.
+    const [rule] = config.matcher;
+    const matches = new RegExp(`^${rule.source}$`);
+    for (const page of ["/", "/portfolio", "/produtos", "/produto/rtx-5090", "/sobre", "/admin"]) {
+      assert.ok(matches.test(page), `${page} tem que passar pelo proxy`);
+    }
+    for (const asset of ["/portfolio/tracer.webp", "/images/products/gpu.webp", "/api/assistente", "/favicon.ico"]) {
+      assert.ok(!matches.test(asset), `${asset} não renderiza HTML`);
+    }
   });
 });

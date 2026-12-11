@@ -109,8 +109,9 @@ Ficaram de fora de propósito, com o porquê:
   esqueceu que já tem conta); o limite por IP, agora por /64 no IPv6, segura a
   varredura.
 - **A conta demo é compartilhada.** É o que deixa o visitante testar uma
-  compra sem cadastro. O que ela publicaria foi fechado; endereço e pedido
-  continuam visíveis para o próximo visitante, com aviso na tela.
+  compra sem cadastro. O que ela publicaria foi fechado, e o orçamento pedido
+  nela nasce sem dono (achado 12); endereço e pedido continuam visíveis para
+  o próximo visitante, com aviso na tela.
 - **`style-src 'unsafe-inline'` na CSP.** Há atributo `style` no React, que
   nonce não cobre. Script, que é o que importa, só roda com nonce.
 - **Argumento das actions do painel sem checagem de tipo.** O TypeScript não
@@ -223,6 +224,16 @@ stack do compose como os demais. Código em `application/password-reset.ts`
 - O contador por IP do login não é devolvido no acerto (só o da conta). É
   conservador de propósito; em IP compartilhado (CGNAT) é um trade-off de
   disponibilidade conhecido, não uma falha.
+
+## Terceira rodada — revisão de dezembro de 2026
+
+Revisão de código (sem tocar em produção) a partir desta página, olhando o que
+mudou desde novembro e o que as rodadas anteriores tomaram como certo.
+
+| # | Gravidade | Achado | Correção |
+|---|-----------|--------|----------|
+| 12 | Média | **Orçamento feito na conta demo vazava para o próximo visitante.** O orçamento (nome, e-mail, telefone) ficava ligado a quem estava logado, inclusive à demo, cuja senha é pública; o download de dados (`/conta/dados`) da demo trazia todos. O risco aceito da conta compartilhada falava só de endereço e pedido. | O caso de uso (`application/service-requests.ts`, o mesmo para o formulário e o assistente) grava o orçamento sem dono quando a conta é a demo, e o download da demo não traz orçamentos — nem os gravados antes da correção. Teste em `tests/integration/account-privacy.test.ts`. |
+| 13 | Baixa | **A página `/portfolio` saía sem a CSP com nonce.** O matcher do `proxy.ts` excluía `portfolio` (a pasta de imagens em `public/`) sem a barra, e o prefixo pegava a página junto: ela recebia só o `frame-ancestors` do `next.config.ts`. Sem ponto de injeção hoje (o conteúdo é estático), mas sem a rede de proteção. | Pastas de `public/` no matcher vão com a barra (`images/`, `portfolio/`). Teste unitário do matcher em `tests/unit/csp.test.ts`, e o e2e de cabeçalhos confere `/portfolio` além da home. |
 
 ## Como manter
 

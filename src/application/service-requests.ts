@@ -4,9 +4,12 @@
  * que o assistente não vire uma porta lateral sem limite de tentativas nem alerta.
  */
 
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
+import { users } from "@/db/schema";
 import { limitFromEnv } from "@/lib/rate-limit-config";
 import { serviceName } from "@/lib/services-catalog";
+import { isDemoAccount } from "@/lib/site";
 import type { ServiceRequestValues } from "@/lib/validation/service-request";
 import { sendServiceRequestAlert } from "@/services/notifications";
 import { consumeRateLimit, type RateLimitRule } from "@/services/rate-limit";
@@ -25,8 +28,20 @@ export type SubmitServiceRequestResult = { ok: true; protocol: string } | { ok: 
 export type SubmitServiceRequestInput = {
   values: ServiceRequestValues;
   ip: string;
+  /** Quem está logado (da sessão), ou `null`. Ver `ownerOf`. */
   userId: string | null;
 };
+
+/**
+ * Dono do orçamento. A conta demo é de todos os visitantes (a senha está em
+ * /sobre): o orçamento feito com ela fica sem dono, senão o próximo visitante
+ * baixaria nome, e-mail e telefone de quem pediu em /conta/dados.
+ */
+async function ownerOf(userId: string | null): Promise<string | null> {
+  if (!userId) return null;
+  const user = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { email: true } });
+  return user && !isDemoAccount(user.email) ? userId : null;
+}
 
 export async function submitServiceRequest(
   input: SubmitServiceRequestInput,
@@ -36,12 +51,13 @@ export async function submitServiceRequest(
   if (!allowed) return { ok: false, retryAfterSeconds };
 
   const { values } = input;
+  const userId = await ownerOf(input.userId);
   // Pedido e alerta na mesma transação (outbox): nunca um pedido sem aviso ao
   // responsável, nem aviso de pedido que não foi gravado. Sem SERVICE_ALERT_TO,
   // o pedido só aparece no /admin/orcamentos.
   const alertTo = process.env.SERVICE_ALERT_TO?.trim();
   const row = await db.transaction(async (tx) => {
-    const created = await createServiceRequest(tx, { ...values, userId: input.userId });
+    const created = await createServiceRequest(tx, { ...values, userId });
     if (alertTo) {
       await sendServiceRequestAlert(tx, {
         recipient: alertTo,

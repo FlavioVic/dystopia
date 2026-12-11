@@ -109,7 +109,10 @@ export async function exportAccountData(userId: string) {
     pedidos: userOrders,
     avaliacoes: userReviews,
     favoritos: wishlist,
-    orcamentos: requests,
+    // Conta demo: nenhum. Os novos já nascem sem dono (ver
+    // `application/service-requests.ts`); os gravados antes disso ainda
+    // apontam para ela, mas são de outras pessoas.
+    orcamentos: isDemoAccount(user.email) ? [] : requests,
     sessoes: logins,
     aparelhosConhecidos: devices,
   };

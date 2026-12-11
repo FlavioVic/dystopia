@@ -9,6 +9,10 @@ test.describe("vitrine", () => {
   });
 
   test("cabeçalhos de segurança, sem anunciar o framework", async ({ request }) => {
+    // /portfolio já ficou de fora do proxy (o nome coincide com a pasta de public/).
+    for (const page of ["/portfolio", "/servicos"]) {
+      expect((await request.get(page)).headers()["content-security-policy"], page).toMatch(/nonce-/);
+    }
     const headers = (await request.get("/")).headers();
     expect(headers["x-powered-by"]).toBeUndefined();
     expect(headers["content-security-policy"]).toMatch(/nonce-/);

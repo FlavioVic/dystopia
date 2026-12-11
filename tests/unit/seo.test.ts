@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { JsonLd, listingCanonical } from "@/lib/seo";
+import { absoluteUrl, JsonLd, listingCanonical } from "@/lib/seo";
+import { SITE_URL } from "@/lib/site";
 
 describe("SEO", () => {
   it("JSON-LD com texto do banco não fecha a tag script", () => {
@@ -15,5 +16,11 @@ describe("SEO", () => {
     assert.deepEqual(listingCanonical("/produtos", "1"), { canonical: "/produtos" });
     assert.deepEqual(listingCanonical("/produtos", ["3"]), { canonical: "/produtos?pagina=3" });
     assert.deepEqual(listingCanonical("/produtos", "abc"), { canonical: "/produtos" });
+  });
+
+  it("URL absoluta: caminho ganha o domínio, foto do Blob (já absoluta) passa como está", () => {
+    assert.equal(absoluteUrl("/images/products/gpu.webp"), `${SITE_URL}/images/products/gpu.webp`);
+    const blob = "https://abc123.public.blob.vercel-storage.com/produtos/gpu.webp";
+    assert.equal(absoluteUrl(blob), blob);
   });
 });
