@@ -1,0 +1,142 @@
+# Portão de deploy da produção (Vercel): migration e deploy só depois da CI
+# verde na `main`, nessa ordem.
+#
+# Antes, a Vercel publicava cada push na `main` sozinha, sem esperar a CI, e a
+# migration dependia de o dono rodar `npm run db:migrate` da própria máquina
+# antes do push. Agora o `vercel.json` desliga o deploy automático, e este
+# workflow, quando a CI de um push na `main` termina verde:
+#   1. confere que o commit testado ainda é o último da `main` (se não for,
+#      sai sem fazer nada: o deploy fica com a CI do commit mais novo);
+#   2. aplica as migrations nos dois bancos (`npm run db:migrate`, com a URL
+#      do dono);
+#   3. chama o Deploy Hook da Vercel, que publica a `main`.
+#
+# Tudo no Environment `producao` do GitHub: os secrets só existem lá, a regra
+# de branch dele só aceita a `main`, e dá para exigir aprovação manual. Sem os
+# secrets o job FALHA, não pula: com o deploy automático desligado, pular em
+# silêncio seria a produção parar de atualizar sem ninguém ver.
+# Configuração e ordem segura: docs/DEPLOY.md › 5.
+
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Um deploy de cada vez, sem cancelar o que está no meio (migration pela
+# metade). Se dois esperam, o GitHub fica só com o mais novo.
+concurrency:
+  group: producao
+  cancel-in-progress: false
+
+jobs:
+  producao:
+    name: migrations e deploy da produção
+    # `workflow_run` também dispara para a CI de um PR vindo de fork cuja
+    # branch se chame `main`: só passa push na `main` DESTE repositório.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: producao
+      url: ${{ vars.PRODUCTION_URL || 'https://dystopia-fv.vercel.app' }}
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Secrets do Environment producao
+        env:
+          NEON_OWNER_URL: ${{ secrets.NEON_OWNER_URL }}
+          NEON_OWNER_PAYMENTS_URL: ${{ secrets.NEON_OWNER_PAYMENTS_URL }}
+          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          faltam=()
+          for name in NEON_OWNER_URL NEON_OWNER_PAYMENTS_URL VERCEL_DEPLOY_HOOK_URL; do
+            if [ -z "${!name}" ]; then faltam+=("$name"); fi
+          done
+          if [ ${#faltam[@]} -gt 0 ]; then
+            echo "::error title=Produção NÃO atualizada::Faltam secrets no Environment producao: ${faltam[*]}. Configure como em docs/DEPLOY.md › 5 e use Re-run jobs nesta execução."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: O commit testado ainda é o último da main?
+        id: main
+        run: |
+          ultimo=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$ultimo" = "$SHA" ]; then
+            echo "atual=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::A main já está em ${ultimo:0:7}: este commit (${SHA:0:7}) vai para a produção junto com aquele, depois da CI dele."
+            echo "atual=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v7
+        if: steps.main.outputs.atual == 'true'
+        with:
+          node-version-file: package.json
+          cache: npm
+
+      - name: Instalar dependências
+        if: steps.main.outputs.atual == 'true'
+        run: npm ci
+
+      - name: Migrations (loja e pagamentos)
+        if: steps.main.outputs.atual == 'true'
+        # Strings DIRETAS do dono (sem `-pooler`): o usuário do app não cria
+        # tabela. Migration aqui é aditiva (tests/unit/migration-safety), então
+        # o código que está no ar continua funcionando com o schema novo até o
+        # deploy terminar; se ela falhar, o deploy não é pedido.
+        env:
+          DATABASE_URL: ${{ secrets.NEON_OWNER_URL }}
+          PAYMENTS_DATABASE_URL: ${{ secrets.NEON_OWNER_PAYMENTS_URL }}
+        run: npm run db:migrate
+
+      - name: Deploy Hook da Vercel
+        if: steps.main.outputs.atual == 'true'
+        env:
+          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          # O hook publica o último commit da `main`, não um commit escolhido.
+          # Conferir de novo logo antes fecha a janela de a `main` ter andado
+          # durante a migration (o deploy ficaria com um código cujas
+          # migrations ainda não rodaram).
+          ultimo=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$ultimo" != "$SHA" ]; then
+            echo "::notice::A main andou durante a migration (agora ${ultimo:0:7}): o deploy fica com a CI dela."
+            exit 0
+          fi
+
+          # A URL do hook é o segredo: vai pela entrada padrão (--config -),
+          # não como argumento.
+          if ! printf 'url = "%s"\n' "$VERCEL_DEPLOY_HOOK_URL" |
+            curl --silent --show-error --fail-with-body --max-time 30 --retry 2 \
+              --request POST --config - --output resposta.json; then
+            echo "::error title=Produção NÃO atualizada::A Vercel recusou o Deploy Hook (URL errada ou hook apagado?). As migrations já rodaram; a produção segue no deploy anterior. Ver docs/DEPLOY.md › 5."
+            cat resposta.json 2>/dev/null || true
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import json, os
+
+          job = json.load(open("resposta.json")).get("job") or {}
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(
+                  "### Produção\n\n"
+                  f"- migrations aplicadas e deploy de `{os.environ['SHA'][:7]}` pedido à Vercel "
+                  f"(job `{job.get('id', '?')}`, {job.get('state', '?')})\n"
+                  "- o build segue na Vercel: *Deployments* mostra o andamento\n"
+              )
+          PY
