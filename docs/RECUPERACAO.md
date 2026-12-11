@@ -49,6 +49,15 @@ Migration não volta com o rollback. Por isso migration aqui é sempre
 o código anterior continua funcionando com o schema novo. Apagar coluna é um
 segundo deploy, depois que nenhum código usa mais.
 
+A regra é cobrada nos testes (`tests/unit/migration-safety.test.ts`):
+migration com `DROP TABLE`, `DROP COLUMN`, `RENAME`, troca de tipo de coluna,
+`DELETE` ou `TRUNCATE` só passa com uma linha `-- destrutiva: <motivo>` no
+próprio arquivo, escrita depois do `npm run db:generate` e antes do commit.
+As anteriores à regra, já aplicadas, estão listadas no teste e não se editam.
+E a CI falha se o schema do código mudou sem a migration correspondente.
+O schema só muda por migration: não existe `db:push` (aplicaria o schema
+direto no banco, por fora do histórico).
+
 ## 2. Dado apagado ou estragado (há menos de 6 horas)
 
 **Perde:** o que entrou depois do instante escolhido. **Leva:** minutos.
@@ -93,9 +102,9 @@ RabbitMQ só transporta. Se o broker perder mensagens ou a instância sumir:
 1. CloudAMQP → instância nova (Little Lemur, US-East-1) → copie a URL.
 2. Vercel → `RABBITMQ_URL` → nova URL → Redeploy. Filas e exchanges o app
    declara sozinho.
-3. A reconciliação (worker, cron diário `/api/cron/fila` ou o botão em
-   `/admin/orquestracao`) acha toda saga parada há mais de 1 minuto e grava
-   um avanço novo na outbox. O log de passos impede refazer o que já foi
+3. A reconciliação (worker, o agendador de hora em hora em `/api/cron/fila`
+   ou o botão em `/admin/orquestracao`) acha toda saga parada há mais de
+   1 minuto e grava um avanço novo na outbox. O log de passos impede refazer o que já foi
    feito (estoque não sai duas vezes, cobrança tem chave de idempotência).
 
 ## 4. Segredo vazou
@@ -108,7 +117,7 @@ Variables*, Production), **Redeploy**, e só então invalidar o antigo.
 | `DATABASE_URL` e `PAYMENTS_DATABASE_URL` (o mesmo usuário `dystopia_app` nos dois bancos) | `APP_DB_PASSWORD="$(openssl rand -hex 24)" npm run db:app-role` (troca a senha do papel) e monte as **duas** URLs novas — grave as duas antes do Redeploy | com uma só trocada, o banco da outra recusa a senha: o painel mostra o alerta da outbox sem resposta |
 | Senha do dono (`neondb_owner`) | Neon Console → *Roles* → *Reset password* | só scripts de operação usam |
 | `MFA_ENCRYPTION_KEY` | chave nova + **refazer o MFA do admin** (seção 5, sem celular) | o autenticador cadastrado para de abrir; o admin cadastra de novo |
-| `CRON_SECRET` | `openssl rand -base64 32` | nenhum (a Vercel manda o novo) |
+| `CRON_SECRET` | `openssl rand -base64 32`, na Vercel **e** no secret `CRON_SECRET` do GitHub | com só um trocado, o agendador do GitHub falha com 401 (o cron diário da Vercel segue) |
 | `RABBITMQ_URL` | instância nova no CloudAMQP (seção 3) — o plano grátis leva 5 minutos e não tem o que migrar | nenhum |
 | `RESEND_API_KEY`, `CHAT_API_KEY`, chaves do Stripe | painel do provedor → chave nova → apagar a antiga | nenhum |
 

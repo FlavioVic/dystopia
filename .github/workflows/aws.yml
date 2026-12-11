@@ -44,6 +44,9 @@ jobs:
     # Runner ARM nativo (de graça em repositório público): as tarefas rodam
     # em Graviton, e buildar sem emulação é bem mais rápido.
     runs-on: ubuntu-24.04-arm
+    # Build com cache: ~5–10 min. Cancelar aqui não deixa nada pela metade
+    # (no máximo uma imagem a mais no ECR).
+    timeout-minutes: 45
     strategy:
       matrix:
         imagem: [web, worker]
@@ -76,6 +79,11 @@ jobs:
     # Derrubar não constrói imagem: o job de cima fica "skipped".
     if: ${{ !cancelled() && (needs.imagens.result == 'success' || inputs.acao == 'derrubar') }}
     runs-on: ubuntu-latest
+    # Generoso de propósito: só o CloudFront leva ~15 min para propagar ao
+    # subir e outro tanto para desligar ao derrubar. Um job cortado no meio do
+    # `pulumi up`/`destroy` deixa a stack TRAVADA (lock no estado) e operações
+    # pendentes: destrave com `pulumi cancel` (docs/AWS.md › "Job cancelado").
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: infra/app
@@ -100,8 +108,25 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Versão da CLI do Pulumi
+        id: pulumi
+        # A mesma do SDK (@pulumi/pulumi) fixado em infra/package.json: os dois
+        # saem juntos, com o mesmo número, e o Dependabot atualiza o SDK. Sem
+        # isto a action instala a "latest" do dia, e o mesmo commit podia
+        # rodar com CLIs diferentes de uma semana para outra.
+        working-directory: infra
+        run: |
+          versao=$(node -p "require('./package.json').dependencies['@pulumi/pulumi']")
+          if ! [[ "$versao" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::@pulumi/pulumi em infra/package.json não é uma versão exata ($versao)."
+            exit 1
+          fi
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+
       - name: Pulumi CLI
         uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        with:
+          pulumi-version: ${{ steps.pulumi.outputs.versao }}
 
       - name: Subir
         if: inputs.acao == 'subir'

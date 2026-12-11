@@ -1,4 +1,5 @@
-# Verificação automática: tipos, lint, migrations, testes e build de produção.
+# Verificação automática: tipos, lint, formatação, migrations, testes e build
+# de produção.
 #
 # Os testes de integração precisam de Postgres e RabbitMQ de verdade (a suíte
 # exercita `FOR UPDATE SKIP LOCKED`, transações, publisher confirm, filas de
@@ -18,14 +19,26 @@ on:
 permissions:
   contents: read
 
+# Um push novo no mesmo PR cancela a verificação do anterior (ninguém mais vai
+# olhar aquele resultado). Na `main` não cancela: cada merge é verificado até
+# o fim, e o histórico da `main` fica com o resultado de todo commit.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verificar:
     name: tipos, lint, testes e build
     runs-on: ubuntu-latest
+    # Leva ~10 min. O teto existe para um teste pendurado (broker que não
+    # responde, banco travado) não segurar o runner pelas 6 h do padrão.
+    timeout-minutes: 30
 
     services:
       postgres:
-        image: postgres:16-alpine
+        # A versão da produção (Neon, Postgres 18). Service container não tem
+        # volume, então trocar de versão aqui não tem dado nenhum para migrar.
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: dystopia
           POSTGRES_PASSWORD: dystopia_dev_pw
@@ -71,6 +84,11 @@ jobs:
           # Versão do Node: a do `engines` no package.json (a Vercel lê o mesmo campo).
           node-version-file: package.json
           cache: npm
+          # O cache do npm (~/.npm) serve aos dois `npm ci`, o do app e o de
+          # infra/: a chave muda quando qualquer um dos lockfiles muda.
+          cache-dependency-path: |
+            package-lock.json
+            infra/package-lock.json
 
       - name: Instalar dependências
         run: npm ci
@@ -83,12 +101,46 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Formatação (Prettier)
+        # Só confere; `npm run format` escreve. O que não é formatado (docs,
+        # migrations geradas, infra/) está no .prettierignore.
+        run: npm run format:check
+
       - name: Migrations aplicam em banco limpo
         run: npm run db:migrate
+
+      - name: Schema sem migration pendente
+        # `drizzle-kit generate` compara o schema do código com o último
+        # snapshot de drizzle*/meta (não conecta no banco) e só escreve arquivo
+        # quando algo mudou. Se escreveu, o PR mudou o schema e esqueceu a
+        # migration. O `add --intent-to-add` faz o `git diff` enxergar também
+        # os arquivos novos (sem ele, só o _journal.json apareceria). O
+        # `timeout` e o stdin vazio seguram a pergunta interativa do
+        # drizzle-kit ("renomeou ou criou?"), que numa CI esperaria para sempre.
+        run: |
+          timeout 300 npm run db:generate < /dev/null
+          timeout 300 npm run db:generate:payments < /dev/null
+          git add --intent-to-add -- drizzle drizzle-payments
+          if ! git diff --exit-code --stat -- drizzle drizzle-payments; then
+            echo "::error::O schema mudou sem migration. Rode npm run db:generate (e db:generate:payments, se mudou pagamentos) e faça commit do que ele gerar."
+            exit 1
+          fi
 
       - name: Testes (unitários + integração)
         # O runner cria e migra `dystopia_test` e `dystopia_payments_test` sozinho.
         run: npm test
+
+      # O Next guarda em .next/cache o que um build pode reaproveitar no
+      # seguinte (é o que a documentação dele recomenda manter na CI). A chave
+      # muda com as dependências e o código; sem acerto exato, o
+      # `restore-keys` traz o do último build com as mesmas dependências.
+      - name: Cache do build do Next
+        uses: actions/cache@v6
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
 
       - name: Build de produção
         run: npm run build
@@ -103,6 +155,8 @@ jobs:
     name: navegador (Playwright) contra a stack em containers
     runs-on: ubuntu-latest
     needs: verificar
+    # Build das imagens + stack + navegador: ~15 min.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 

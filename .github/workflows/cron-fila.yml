@@ -1,0 +1,92 @@
+# Agendador da fila em produção: chama /api/cron/fila de hora em hora.
+#
+# Na Vercel ninguém fica de pé (worker embutido, docs/DEPLOY.md): a fila anda
+# quando um request empurra, e o cron da Vercel (plano grátis) roda uma vez
+# por dia. Sem este agendador, um retry que voltasse da fila de espera depois
+# do fim do request podia esperar até 24 h. A mesma chamada confere os
+# alertas da operação e manda e-mail do que for crítico.
+#
+# Por que de hora em hora, e não a cada 30 min: cada chamada acorda o banco
+# (Neon), e a conta das horas de computação está em docs/DEPLOY.md › 4.
+#
+# Sem o secret CRON_SECRET (fork, ou antes de configurar) o job avisa e sai
+# verde: não há o que chamar.
+
+name: Cron da fila
+
+on:
+  schedule:
+    # Minuto 23, longe da virada da hora: é quando o GitHub mais atrasa (e às
+    # vezes descarta) execução agendada.
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+# Não lê nem escreve nada do repositório: só chama a URL.
+permissions: {}
+
+concurrency:
+  group: cron-fila
+  cancel-in-progress: false
+
+jobs:
+  chamar:
+    name: reconciliar e drenar a fila de produção
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: GET /api/cron/fila
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          # Domínio de produção. A variável PRODUCTION_URL troca (domínio próprio).
+          BASE_URL: ${{ vars.PRODUCTION_URL || 'https://dystopia-fv.vercel.app' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::warning::Sem o secret CRON_SECRET: nada a chamar. Configure como em docs/DEPLOY.md › 4."
+            exit 0
+          fi
+
+          # O segredo entra pela entrada padrão (-H @-), não como argumento:
+          # não aparece na lista de processos. A rota leva até ~50 s (espera
+          # retry que volta dentro do orçamento); o retry do curl cobre 5xx e
+          # timeout, e chamar duas vezes é seguro (o dreno é idempotente).
+          status=$(printf 'Authorization: Bearer %s\n' "$CRON_SECRET" |
+            curl --silent --show-error --max-time 90 --retry 2 --retry-delay 20 \
+              -H @- -o resposta.json -w '%{http_code}' "${BASE_URL%/}/api/cron/fila") || status=000
+
+          if [ "$status" = 401 ]; then
+            echo "::error::A rota recusou o segredo: o CRON_SECRET do GitHub tem que ser igual ao da Vercel."
+            exit 1
+          fi
+          if [ "$status" != 200 ]; then
+            echo "::error::/api/cron/fila respondeu HTTP $status."
+            cat resposta.json 2>/dev/null || true
+            exit 1
+          fi
+
+          # Resumo no job e aviso de alerta crítico (o painel tem o detalhe).
+          python3 - <<'PY'
+          import json, os
+
+          r = json.load(open("resposta.json"))
+          alerts = r.get("alerts") or {}
+          critical = alerts.get("critical") or []
+          if critical:
+              print(f"::warning::Alerta crítico na operação: {', '.join(critical)} (ver /admin/orquestracao).")
+          if alerts.get("error"):
+              line = f"a verificação falhou ({alerts['error']})"
+          elif not critical:
+              line = "nenhum crítico"
+          elif alerts.get("withoutRecipient"):
+              line = f"críticos: {', '.join(critical)} · sem OPS_ALERT_TO/SERVICE_ALERT_TO: só no painel"
+          else:
+              sent = ", ".join(alerts.get("notified") or []) or "nenhum (já saiu hoje)"
+              line = f"críticos: {', '.join(critical)} · e-mail agora: {sent}"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(
+                  "### Cron da fila\n\n"
+                  f"- fila: {r.get('received', 0)} recebidas, {r.get('acked', 0)} concluídas, "
+                  f"{r.get('retried', 0)} de volta para retry, {r.get('dead', 0)} para a DLQ\n"
+                  f"- reconciliação: {json.dumps(r.get('reconciled') or {})}\n"
+                  f"- alertas: {line}\n"
+              )
+          PY

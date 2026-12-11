@@ -17,7 +17,11 @@
 
 services:
   db:
-    image: postgres:16-alpine
+    # A versão da produção (Neon). Do 18 em diante a imagem guarda os dados em
+    # /var/lib/postgresql/<versão>/docker, e o volume monta um nível acima.
+    # Volume criado pelo 16 não abre no 18: veja README › Rodando
+    # (`docker compose down -v` antes de subir com esta versão).
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-dystopia}
@@ -26,7 +30,7 @@ services:
     ports:
       - "${POSTGRES_PORT:-5544}:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     healthcheck:
       # `npm run db:migrate` logo depois do `up -d` só funciona se o banco já
       # aceitar conexão — daí o healthcheck.
