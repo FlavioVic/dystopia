@@ -277,10 +277,15 @@ export function TextAreaField({
   );
 }
 
-/** Alerta de formulário: preenchimento vermelho com texto bone (4,6:1). */
-export function FormAlert({ children }: { children: ReactNode }) {
+/**
+ * Alerta de formulário: preenchimento vermelho com texto bone (4,6:1). `id`
+ * quando o alerta é o erro de um campo (formulário de um campo só cuja action
+ * devolve só a mensagem): `fieldErrorId(campo)`, e o `fieldA11y` do controle
+ * aponta para ele.
+ */
+export function FormAlert({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <p role="alert" className="bg-signal px-4 py-3 text-sm text-on-signal">
+    <p id={id} role="alert" className="bg-signal px-4 py-3 text-sm text-on-signal">
       {children}
     </p>
   );

@@ -1,6 +1,9 @@
+import "../helpers/next-runtime";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { safeReturnPath, withReturnPath } from "@/lib/return-path";
+import { NextRequest } from "next/server";
+import { PATHNAME_HEADER, safeReturnPath, withReturnPath } from "@/lib/return-path";
+import { proxy } from "@/proxy";
 
 describe("destino de volta do login (?volta=)", () => {
   it("aceita caminho interno, com busca e âncora", () => {
@@ -64,5 +67,30 @@ describe("destino de volta do login (?volta=)", () => {
     );
     assert.equal(withReturnPath("/entrar/verificacao", "//golpe.dev"), "/entrar/verificacao");
     assert.equal(withReturnPath("/entrar", null), "/entrar");
+  });
+});
+
+describe("página pedida, do proxy ao login do painel", () => {
+  /** `NextResponse.next({ request: { headers } })` leva os headers do request em `x-middleware-request-*`. */
+  const forwarded = (url: string, headers?: Record<string, string>) =>
+    proxy(new NextRequest(url, { headers })).headers.get(`x-middleware-request-${PATHNAME_HEADER}`);
+
+  it("o proxy repassa caminho e busca em x-pathname", () => {
+    assert.equal(forwarded("https://loja.test/admin/pedidos?pagina=2&q=DYS"), "/admin/pedidos?pagina=2&q=DYS");
+    assert.equal(forwarded("https://loja.test/admin"), "/admin");
+  });
+
+  it("o que o navegador mandou em x-pathname não passa: o proxy escreve por cima", () => {
+    assert.equal(forwarded("https://loja.test/admin/cupons", { [PATHNAME_HEADER]: "//golpe.dev" }), "/admin/cupons");
+  });
+
+  it("o caminho vira `?volta=` só pelo mesmo juiz (header ausente ou forjado dá /entrar puro)", () => {
+    assert.equal(
+      withReturnPath("/entrar", forwarded("https://loja.test/admin/pedidos?pagina=2")),
+      "/entrar?volta=%2Fadmin%2Fpedidos%3Fpagina%3D2",
+    );
+    for (const header of [null, "//golpe.dev", "https://golpe.dev/admin"]) {
+      assert.equal(withReturnPath("/entrar", header), "/entrar", String(header));
+    }
   });
 });

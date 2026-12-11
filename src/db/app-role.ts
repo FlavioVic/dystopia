@@ -66,7 +66,7 @@ export async function ensureAppRole(
   if (options.password !== undefined) {
     // O Neon exige 60 bits de entropia na senha de papel criado por SQL.
     if (options.password.length < 16)
-      throw new Error("a senha do papel do app precisa de 16+ caracteres (openssl rand -base64 24)");
+      throw new Error("a senha do papel do app precisa de 16+ caracteres (openssl rand -hex 24)");
     const password = client.escapeLiteral(options.password);
     // Atributos explícitos na criação: nada de superusuário, criar
     // banco/papel, replicação ou furar RLS.
