@@ -7,7 +7,13 @@ import { OrderStatusForm } from "@/components/admin/OrderStatusForm";
 import { SagaTimeline } from "@/components/admin/SagaTimeline";
 import { getSagaForOrder } from "@/lib/data/orchestration";
 import { formatPriceCents, paymentMethodLabel } from "@/lib/format";
-import { ORDER_STATUS_LABELS, orderStatusClass, type OrderStatus } from "@/lib/order-status";
+import {
+  isOrderStatus,
+  manualStatusLock,
+  ORDER_STATUS_LABELS,
+  orderStatusClass,
+  type OrderStatus,
+} from "@/lib/order-status";
 
 export const metadata: Metadata = { title: "Pedido · Admin" };
 
@@ -18,6 +24,8 @@ export default async function AdminOrderDetail(props: PageProps<"/admin/pedidos/
   if (!order) notFound();
 
   const saga = await getSagaForOrder(orderNumber);
+  // A mesma regra que o servidor aplica ao salvar: a tela só explica.
+  const statusLock = isOrderStatus(order.status) ? manualStatusLock(order.status, saga?.status ?? null) : null;
   // Resumo que o pedido guardou da resposta da cobrança (pagamentos tem banco próprio).
   const payment = order.paymentMethod
     ? { method: order.paymentMethod, status: order.paymentStatus ?? "paid", provider: order.paymentProvider ?? "—" }
@@ -43,7 +51,7 @@ export default async function AdminOrderDetail(props: PageProps<"/admin/pedidos/
         <div className="rounded-xl border border-border bg-background-elevated p-4">
           <h3 className="label text-foreground-muted">Atualizar status</h3>
           <div className="mt-3">
-            <OrderStatusForm orderId={order.id} current={order.status} />
+            <OrderStatusForm orderId={order.id} current={order.status} lockedReason={statusLock} />
           </div>
         </div>
 

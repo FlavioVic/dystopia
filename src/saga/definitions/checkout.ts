@@ -169,11 +169,18 @@ export function resolvePaymentStatus(output: Record<string, unknown>, phase: Ste
       return { outcome: "succeeded", output: withoutState(output) };
     }
     if (state === "pending") return { outcome: "in-progress" };
+    // Cobrança interrompida sem resultado: reenviar com a mesma chave é o
+    // que descobre (ou faz) — nunca desistir, que seria desfazer às cegas.
+    if (state === "interrupted") return { outcome: "unknown" };
     if (state === "refunded") {
       return { outcome: "failed", code: "payment_refunded", message: "A cobrança já foi estornada." };
     }
     if (state === "failed") {
-      return { outcome: "failed", code: "payment_declined", message: "O pagamento não foi aprovado." };
+      // O código da recusa vem na consulta; resposta de antes dele existir, não.
+      const code = typeof output.failureCode === "string" ? output.failureCode : "payment_declined";
+      const message =
+        typeof output.failureMessage === "string" ? output.failureMessage : "O pagamento não foi aprovado.";
+      return { outcome: "failed", code, message };
     }
     // Sem registro: o comando não chegou ou foi recusado. Reenviar é seguro
     // (mesma chave de idempotência) e devolve a resposta certa nos dois casos.
@@ -182,7 +189,7 @@ export function resolvePaymentStatus(output: Record<string, unknown>, phase: Ste
 
   // Estorno (só a v1 compensa a cobrança).
   if (state === "refunded" || state === "not_found" || state === "failed") return { outcome: "succeeded", output: {} };
-  if (state === "pending") return { outcome: "in-progress" };
+  if (state === "pending" || state === "interrupted") return { outcome: "in-progress" };
   return { outcome: "unknown" }; // ainda cobrado: manda o estorno de novo
 }
 

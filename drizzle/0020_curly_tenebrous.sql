@@ -1,0 +1,1 @@
+ALTER TABLE "saga_steps" ADD COLUMN "compensation_attempts" integer DEFAULT 0 NOT NULL;

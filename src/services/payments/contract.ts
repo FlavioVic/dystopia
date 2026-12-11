@@ -97,14 +97,31 @@ export type StatusCommand = { idempotencyKey: string };
 
 /**
  * Estado da cobrança, na linguagem do contrato (não do banco de pagamentos):
- * `not_found` = nenhuma cobrança com essa chave — o comando não chegou, ou a
- * cobrança foi recusada (recusa não deixa registro).
+ * - `not_found` = nenhuma cobrança com essa chave: o comando não chegou;
+ * - `pending` = a cobrança começou e o resultado ainda não é sabido (uma
+ *   tentativa está falando com o provedor, ou ele ainda está processando);
+ * - `failed` = recusada de vez (`failureCode` diz por quê);
+ * - `interrupted` = começou e ninguém está cobrando: as tentativas acabaram
+ *   sem saber se o provedor cobrou (ou o processo morreu no meio). Reenviar
+ *   o comando, com a MESMA chave, resolve — o provedor devolve o resultado
+ *   guardado ou cobra agora.
  */
-export const PAYMENT_STATES = ["not_found", "pending", "authorized", "paid", "failed", "refunded"] as const;
+export const PAYMENT_STATES = [
+  "not_found",
+  "pending",
+  "interrupted",
+  "authorized",
+  "paid",
+  "failed",
+  "refunded",
+] as const;
 export type PaymentState = (typeof PAYMENT_STATES)[number];
 
-/** `state` sempre; o resto, quando existe cobrança com a chave. */
-export type StatusReply = { state: PaymentState } & Partial<AuthorizeReply>;
+/** `state` sempre; o resumo, quando a cobrança passou; o motivo, quando foi recusada. */
+export type StatusReply = { state: PaymentState } & Partial<AuthorizeReply> & {
+    failureCode?: string;
+    failureMessage?: string;
+  };
 
 export function isPaymentState(value: unknown): value is PaymentState {
   return typeof value === "string" && (PAYMENT_STATES as readonly string[]).includes(value);
