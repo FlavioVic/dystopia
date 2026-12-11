@@ -22,7 +22,13 @@ export function JsonLd({ data }: { data: Record<string, unknown> }) {
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />;
 }
 
-export const absoluteUrl = (path: string) => `${SITE_URL}${path}`;
+/**
+ * URL absoluta para metadado (JSON-LD, sitemap). Caminho do site ganha o
+ * domínio; URL que já é absoluta (foto enviada pelo painel, no Vercel Blob)
+ * passa como está.
+ */
+export const absoluteUrl = (pathOrUrl: string) =>
+  /^https?:\/\//i.test(pathOrUrl) ? pathOrUrl : `${SITE_URL}${pathOrUrl}`;
 
 /**
  * Capa do site, gerada em app/opengraph-image.tsx. Fica aqui porque página que
