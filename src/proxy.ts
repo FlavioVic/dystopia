@@ -24,7 +24,9 @@ export const config = {
   matcher: [
     {
       // Asset estático, imagem otimizada e rota de API não renderizam HTML.
-      source: "/((?!api|_next/static|_next/image|favicon.ico|images|portfolio).*)",
+      // Pastas de public/ vão com a barra: sem ela, `portfolio` também
+      // pulava a PÁGINA /portfolio, que saía sem CSP.
+      source: "/((?!api|_next/static|_next/image|favicon.ico|images/|portfolio/).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },
