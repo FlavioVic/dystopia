@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MfaSetup } from "@/components/MfaSetup";
-import { NewRecoveryCodesForm, ReplaceAuthenticatorForm, SignOutOthersForm } from "@/components/SecurityForms";
+import {
+  ChangePasswordForm,
+  NewRecoveryCodesForm,
+  ReplaceAuthenticatorForm,
+  SignOutOthersForm,
+} from "@/components/SecurityForms";
 import { getActiveSessionCount, getMfaStatusOf } from "@/lib/data/account";
 import { requireUser } from "@/lib/data/auth";
 import { PRIVATE_PAGE } from "@/lib/seo";
+import { isDemoAccount } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Segurança da conta", robots: PRIVATE_PAGE };
 
@@ -79,6 +85,27 @@ export default async function SecurityPage({ searchParams }: PageProps<"/conta/s
           )}
         </section>
       ) : null}
+
+      <section className="mt-8 border border-border p-5" aria-labelledby="senha-titulo">
+        <h2 id="senha-titulo" className="label text-foreground-muted">
+          Senha
+        </h2>
+        {isDemoAccount(user.email) ? (
+          <p className="mt-3 text-sm leading-relaxed text-foreground">
+            A conta demo não troca de senha: ela está publicada para qualquer visitante entrar.
+          </p>
+        ) : (
+          <>
+            <p className="mt-3 text-sm leading-relaxed text-foreground">
+              Trocar a senha encerra as sessões dos outros aparelhos e desfaz os links de redefinição pedidos. Este
+              aparelho continua conectado.
+            </p>
+            <div className="mt-4">
+              <ChangePasswordForm />
+            </div>
+          </>
+        )}
+      </section>
 
       <section className="mt-8 border border-border p-5" aria-labelledby="sessoes-titulo">
         <h2 id="sessoes-titulo" className="label text-foreground-muted">

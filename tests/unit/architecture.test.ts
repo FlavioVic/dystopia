@@ -25,6 +25,11 @@ function sourceFiles(dir: string): string[] {
   return found;
 }
 
+/** O import é `root` ou algo dentro dele (`@/app` não pega `@/application`). */
+function within(specifier: string, root: string): boolean {
+  return specifier === root || specifier.startsWith(`${root}/`);
+}
+
 function importsOf(relativePath: string): string[] {
   const content = readFileSync(path.join(ROOT, relativePath), "utf-8");
   return [...content.matchAll(/(?:from|import)\s+"([^"]+)"/g)].map((match) => match[1]);
@@ -54,7 +59,7 @@ describe("fronteiras da arquitetura", () => {
       for (const specifier of importsOf(file)) {
         assert.ok(
           !["@/lib/actions", "@/lib/data", "@/components", "@/app", "@/composition"].some((edge) =>
-            specifier.startsWith(edge),
+            within(specifier, edge),
           ),
           `${file} importa ${specifier} — caso de uso não pode depender da borda`,
         );
@@ -102,15 +107,14 @@ describe("fronteiras da arquitetura", () => {
     }
   });
 
-  it("serviços não conhecem a borda HTTP (actions/data/componentes)", () => {
+  it("serviços não conhecem a borda HTTP (actions/data/componentes) nem os casos de uso", () => {
     for (const file of sourceFiles("src/services")) {
       for (const specifier of importsOf(file)) {
         assert.ok(
-          !specifier.startsWith("@/lib/actions") &&
-            !specifier.startsWith("@/lib/data") &&
-            !specifier.startsWith("@/components") &&
-            !specifier.startsWith("@/app"),
-          `${file} importa ${specifier} — serviço não pode depender da borda`,
+          !["@/lib/actions", "@/lib/data", "@/components", "@/app", "@/application"].some((edge) =>
+            within(specifier, edge),
+          ),
+          `${file} importa ${specifier} — serviço não depende da borda nem do caso de uso que o usa`,
         );
       }
     }

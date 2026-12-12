@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { valuesOf } from "../helpers/form";
 import {
+  parseChangePasswordForm,
   parseForgotPasswordForm,
   parseLoginForm,
   parseResetPasswordForm,
@@ -40,6 +41,18 @@ describe("validação de conta", () => {
     assert.equal(ok("é".repeat(37)), false, "37 letras, mas 74 bytes");
     const reset = { token: "t", password: "a".repeat(73), confirm: "a".repeat(73) };
     assert.deepEqual(Object.keys(parseResetPasswordForm(form(reset)).errors), ["password"]);
+  });
+
+  it("troca logado: pede a atual, a nova na regra do cadastro, igual nas duas vezes e diferente da atual", () => {
+    const errorsOf = (values: Record<string, string>) => Object.keys(parseChangePasswordForm(form(values)).errors);
+    assert.equal(
+      parseChangePasswordForm(form({ current: "velha-123", password: "nova-4567", confirm: "nova-4567" })).ok,
+      true,
+    );
+    assert.deepEqual(errorsOf({ current: "", password: "nova-4567", confirm: "nova-4567" }), ["current"]);
+    assert.deepEqual(errorsOf({ current: "velha-123", password: "curta", confirm: "curta" }), ["password"]);
+    assert.deepEqual(errorsOf({ current: "velha-123", password: "nova-4567", confirm: "nova-4568" }), ["confirm"]);
+    assert.deepEqual(errorsOf({ current: "mesma-123", password: "mesma-123", confirm: "mesma-123" }), ["password"]);
   });
 
   it("login aceita senha longa: quem cadastrou antes do limite ainda entra", () => {

@@ -41,7 +41,7 @@ alcançável com Cache Components (`use cache`), que o projeto não usa.
 
 ### Senha vazada (Pwned Passwords)
 
-Senha nova (cadastro e redefinição) é conferida no
+Senha nova (cadastro, redefinição e troca logado) é conferida no
 [Pwned Passwords](https://haveibeenpwned.com/Passwords), do Have I Been Pwned,
 com mais de 900 milhões de senhas de vazamentos. É o que o NIST pede
 (800-63B, 3.1.1.2) e o que GitHub, 1Password e Okta usam.
@@ -54,7 +54,8 @@ com mais de 900 milhões de senhas de vazamentos. É o que o NIST pede
 - **Se a API cair, a senha passa** e o log avisa: o cadastro não depende de
   um serviço de fora estar de pé.
 - **Só depois de um filtro:** limite por IP no cadastro, link válido na
-  redefinição. Sem isso, o site viraria proxy de consulta em massa.
+  redefinição, senha atual certa (com teto por conta) na troca logado. Sem
+  isso, o site viraria proxy de consulta em massa.
 - Código: `services/accounts/pwned-passwords.ts` e
   `application/password-policy.ts`. Consta na política de privacidade como
   operador.
@@ -310,8 +311,12 @@ códigos por tentativa: cada chute acerta com chance de 3 em 1 milhão.
 - ~~**Aviso a 80% do teto**, antes do crítico.~~ Feito: aviso no painel (sem
   e-mail) a partir de 80%, com o que resta e quando o teto vira. Antes, o painel
   só acusava quando o teto acabava.
-- **Troca de senha logado** (hoje só pelo link). Se vier, usa o mesmo caso de
-  uso: derruba as sessões e esquece os aparelhos.
+- ~~**Troca de senha logado**~~ — feito (`application/password-change.ts`),
+  com o mesmo efeito da troca pelo link: derruba as outras sessões, esquece os
+  aparelhos e anula os links pendentes. A sessão de quem troca fica. Pede a
+  senha atual, com teto de 5 tentativas a cada 15 min por conta (senão a
+  sessão aberta viraria um jeito de testar senhas fora do limite do login). A
+  conta demo não troca.
 
 ## Como manter
 
