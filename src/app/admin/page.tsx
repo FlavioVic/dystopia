@@ -23,7 +23,7 @@ export default async function AdminDashboard() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {cards.map((c) => (
           <div key={c.label} className="rounded-xl border border-border bg-background-elevated p-4">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-foreground-muted">{c.label}</p>
+            <p className="text-fine font-medium uppercase tracking-wide text-foreground-muted">{c.label}</p>
             <p className={`mt-1.5 font-mono text-2xl font-bold tabular-nums ${c.warn ? "text-foreground-muted" : ""}`}>
               {c.value}
             </p>

@@ -105,11 +105,11 @@ export default async function OrchestrationPage(props: PageProps<"/admin/orquest
         <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
           {cards.map((card) => (
             <div key={card.label} className="rounded-xl border border-border bg-background-elevated p-4">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-foreground-muted">{card.label}</p>
+              <p className="text-fine font-medium uppercase tracking-wide text-foreground-muted">{card.label}</p>
               <p className={`mt-1.5 font-mono text-2xl font-bold tabular-nums ${card.warn ? "text-foreground" : ""}`}>
                 {card.value}
               </p>
-              <p className="mt-1 text-[11px] text-foreground-muted">{card.hint}</p>
+              <p className="mt-1 text-fine text-foreground-muted">{card.hint}</p>
             </div>
           ))}
         </div>
@@ -359,7 +359,7 @@ export default async function OrchestrationPage(props: PageProps<"/admin/orquest
                 </div>
 
                 {saga.lastError ? (
-                  <p className="mt-3 break-words rounded-lg border border-border bg-background-elevated px-3 py-2 font-mono text-[11px] text-foreground-muted">
+                  <p className="mt-3 break-words rounded-lg border border-border bg-background-elevated px-3 py-2 font-mono text-fine text-foreground-muted">
                     {saga.lastError}
                   </p>
                 ) : null}
@@ -375,13 +375,13 @@ export default async function OrchestrationPage(props: PageProps<"/admin/orquest
                 ) : saga.status === "failed" ? (
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     <SagaResumeButton sagaId={saga.id} mode="compensate" />
-                    <span className="text-[11px] text-foreground-muted">
+                    <span className="text-fine text-foreground-muted">
                       Corrija a causa antes: as tentativas de desfazer recomeçam do zero.
                     </span>
                   </div>
                 ) : null}
 
-                <footer className="mt-3 flex flex-wrap gap-3 text-[11px] text-foreground-muted">
+                <footer className="mt-3 flex flex-wrap gap-3 text-fine text-foreground-muted">
                   <span>criada {new Date(saga.createdAt).toLocaleString("pt-BR")}</span>
                   {saga.finishedAt ? <span>· fim {new Date(saga.finishedAt).toLocaleString("pt-BR")}</span> : null}
                   {saga.lockedBy === "backoff" && saga.leaseUntil ? (

@@ -33,7 +33,7 @@ export function AddressRowActions({ addressId, isDefault }: { addressId: string;
       >
         Remover
       </button>
-      {error ? <span className="text-[11px] text-foreground">{error}</span> : null}
+      {error ? <span className="text-fine text-foreground">{error}</span> : null}
     </div>
   );
 }

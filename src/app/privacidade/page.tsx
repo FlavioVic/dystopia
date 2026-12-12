@@ -94,7 +94,7 @@ const RIGHTS = [
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="border-t border-border-faint py-8">
-      <h2 id={id} className="display-4 text-[13px] text-foreground">
+      <h2 id={id} className="display-4 display-4--compact text-foreground">
         {title}
       </h2>
       <div className="mt-4 flex flex-col gap-4 text-base leading-relaxed text-foreground-muted">{children}</div>

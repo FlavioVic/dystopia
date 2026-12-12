@@ -46,7 +46,7 @@ export function RefundButton({ orderNumber, label = "Estornar" }: { orderNumber:
           Voltar
         </button>
       ) : null}
-      {error ? <span className="text-[11px] text-foreground">{error}</span> : null}
+      {error ? <span className="text-fine text-foreground">{error}</span> : null}
     </span>
   );
 }

@@ -22,7 +22,7 @@ export default async function EditProductPage(props: PageProps<"/admin/produtos/
 
   return (
     <div className="max-w-3xl">
-      <h2 className="display-3 text-[20px] leading-[28px]">Editar produto</h2>
+      <h2 className="display-3 display-3--compact">Editar produto</h2>
       <p className="mt-1 text-sm text-foreground-muted">{product.name}</p>
       <div className="mt-6">
         <ProductForm

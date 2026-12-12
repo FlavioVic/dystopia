@@ -39,7 +39,7 @@ export function SagaTimeline({ steps, showErrors = false }: { steps: SagaTimelin
               </span>
             </span>
             {showErrors && step.error ? (
-              <span className="mt-0.5 block break-words font-mono text-[11px] text-foreground">{step.error}</span>
+              <span className="mt-0.5 block break-words font-mono text-fine text-foreground">{step.error}</span>
             ) : null}
           </span>
         </li>

@@ -94,7 +94,7 @@ export function CartItemRow({ line }: { line: CartLine }) {
           <div className="text-right">
             <span className="font-mono text-sm font-semibold">{formatPriceCents(line.lineTotalCents)}</span>
             {line.quantity > 1 ? (
-              <span className="block text-[11px] text-foreground-muted">
+              <span className="block text-fine text-foreground-muted">
                 {formatPriceCents(line.unitPriceCents)} cada
               </span>
             ) : null}
