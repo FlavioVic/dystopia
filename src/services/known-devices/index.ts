@@ -63,7 +63,7 @@ export async function findKnownDevice(
  */
 export async function rememberDevice(
   executor: Executor,
-  input: { userId: string; currentToken?: string; secondFactor?: boolean },
+  input: { userId: string; currentToken?: string | undefined; secondFactor?: boolean | undefined },
   now = new Date(),
 ): Promise<{ token: string; expiresAt: Date }> {
   const expiresAt = new Date(now.getTime() + KNOWN_DEVICE_TTL_SECONDS * 1000);

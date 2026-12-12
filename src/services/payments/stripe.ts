@@ -42,7 +42,7 @@ export type StripeChargeInput = {
   /** `pm_…` criado no navegador pelo Stripe Elements. */
   paymentMethodId: string;
   idempotencyKey: string;
-  orderId?: string;
+  orderId?: string | undefined;
 };
 
 /**
