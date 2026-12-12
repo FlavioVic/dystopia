@@ -139,7 +139,8 @@ export function computeAlerts(
       id: "compensation-failed",
       level: "critical",
       title: `${plural(sagas.failed, "saga", "sagas")} com compensação falha`,
-      detail: "Algo foi aplicado e não pôde ser desfeito — precisa de intervenção manual.",
+      detail:
+        "Algo foi aplicado e não pôde ser desfeito. Corrija a causa (estoque travado, serviço fora) e use Desfazer de novo em Orquestração.",
     });
   }
 

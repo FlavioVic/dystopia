@@ -8,7 +8,7 @@
  * lease da saga deixa mensagem repetida rodar ao mesmo tempo sem estrago.
  */
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { db, type Executor } from "@/db";
 import { sagas, sagaSteps } from "@/db/schema";
 import { createLogger } from "@/lib/logger";
@@ -94,6 +94,55 @@ export async function resumeHaltedSaga(sagaId: string, now: Date = new Date()): 
       .where(and(eq(sagaSteps.sagaId, sagaId), eq(sagaSteps.status, "failed")));
     await enqueueAdvance(tx, sagaId);
     logger.info("saga retomada", { sagaId });
+    return { resumed: true };
+  });
+}
+
+/**
+ * Tenta desfazer de novo uma saga `failed` (a compensação gastou as tentativas,
+ * ou o outro serviço respondeu que não conseguiu desfazer), depois que alguém
+ * corrigiu a causa. Na mesma transação: os passos ainda aplicados zeram o
+ * contador de tentativas de desfazer; o passo remoto cujo desfazer falhou volta
+ * a contar como aplicado (o pedido de desfazer sai de novo); a saga volta a
+ * `compensating`; e um avanço novo entra na outbox. O motivo do cancelamento
+ * continua o de antes (`failure_code`).
+ *
+ * Condicional ao `failed`, com a linha travada: clique duplo retoma uma vez só.
+ * Saga sem nada aplicado para desfazer (definição desconhecida, payload
+ * inválido) não volta: tentar de novo daria no mesmo.
+ */
+export async function retryFailedCompensation(sagaId: string, now: Date = new Date()): Promise<{ resumed: boolean }> {
+  return db.transaction(async (tx) => {
+    const [saga] = await tx
+      .select({ id: sagas.id })
+      .from(sagas)
+      .where(and(eq(sagas.id, sagaId), eq(sagas.status, "failed")))
+      .for("update");
+    if (!saga) return { resumed: false };
+
+    const reopened = await tx
+      .update(sagaSteps)
+      .set({ status: "completed", compensationAttempts: 0, error: null })
+      .where(and(eq(sagaSteps.sagaId, sagaId), eq(sagaSteps.status, "failed"), gt(sagaSteps.compensationAttempts, 0)))
+      .returning({ name: sagaSteps.name });
+    const applied = await tx
+      .update(sagaSteps)
+      .set({ compensationAttempts: 0, error: null })
+      .where(and(eq(sagaSteps.sagaId, sagaId), eq(sagaSteps.status, "completed")))
+      .returning({ name: sagaSteps.name });
+    // `reopened` já está em `applied` (virou `completed` acima).
+    if (applied.length === 0) return { resumed: false };
+
+    await tx
+      .update(sagas)
+      .set({ status: "compensating", lockedBy: null, leaseUntil: null, finishedAt: null, updatedAt: now })
+      .where(eq(sagas.id, sagaId));
+    await enqueueAdvance(tx, sagaId);
+    logger.info("compensação retomada", {
+      sagaId,
+      steps: applied.map((row) => row.name),
+      reopened: reopened.map((row) => row.name),
+    });
     return { resumed: true };
   });
 }

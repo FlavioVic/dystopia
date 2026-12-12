@@ -88,7 +88,7 @@ export function isTerminalStatus(status: OrderStatus): boolean {
  * - checkout parado com o pedido ainda pendente: cancelar à mão deixava o
  *   cliente cobrado sem pedido; marcar pago, pedido pago sem cobrança. Parado
  *   em `halted` já cobrou (só para depois do pivô): retomar ou estornar e
- *   cancelar. Em `failed`, a compensação travou: retomar;
+ *   cancelar. Em `failed`, a compensação travou: desfazer de novo;
  * - estorno em andamento ou parado: é ele que leva o pedido a reembolsado.
  * Recebe o status das sagas como texto (o da tabela `sagas`): este módulo é
  * puro e a tela do painel usa a mesma regra para explicar o bloqueio.
@@ -101,7 +101,7 @@ export function manualStatusLock(order: OrderStatus, saga: string | null, refund
     return "O checkout deste pedido parou depois da cobrança. Retome-o em Orquestração ou use Estornar e cancelar, em vez de mudar à mão.";
   }
   if (order === "pending" && saga === "failed") {
-    return "A saga deste pedido parou antes de decidir o status. Retome-a em Orquestração em vez de mudar à mão.";
+    return "A saga deste pedido travou desfazendo a compra. Corrija a causa e use Desfazer de novo em Orquestração, em vez de mudar à mão.";
   }
   if (refund === "running" || refund === "halted") {
     return "O estorno deste pedido está em andamento: quem muda o status é ele. Se parou, retome-o em Orquestração.";
@@ -143,7 +143,7 @@ export function refundBlock(order: OrderStatus, checkout: string | null): string
     return "O checkout deste pedido ainda está em andamento: espere ele confirmar ou cancelar.";
   }
   if (checkout === "failed") {
-    return "A compensação do checkout deste pedido travou: resolva a causa e retome a saga em Orquestração.";
+    return "A compensação do checkout deste pedido travou: corrija a causa e use Desfazer de novo em Orquestração.";
   }
   if (checkout === "compensated") {
     return "O checkout deste pedido foi desfeito antes da cobrança: não há pagamento a estornar.";

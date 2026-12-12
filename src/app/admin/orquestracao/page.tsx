@@ -372,6 +372,13 @@ export default async function OrchestrationPage(props: PageProps<"/admin/orquest
                       <RefundButton orderNumber={saga.correlationId} label="Estornar e cancelar" />
                     ) : null}
                   </div>
+                ) : saga.status === "failed" ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <SagaResumeButton sagaId={saga.id} mode="compensate" />
+                    <span className="text-[11px] text-foreground-muted">
+                      Corrija a causa antes: as tentativas de desfazer recomeçam do zero.
+                    </span>
+                  </div>
                 ) : null}
 
                 <footer className="mt-3 flex flex-wrap gap-3 text-[11px] text-foreground-muted">

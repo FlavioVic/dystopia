@@ -26,7 +26,7 @@ import { parseVariantForm } from "@/lib/validation/variant";
 import { requestRefund, runOperationsAfterResponse } from "@/composition/web";
 import { ALL_QUEUES } from "@/composition/worker";
 import { replayDeadLetters } from "@/queue/dead-letters";
-import { resumeHaltedSaga } from "@/saga/runner";
+import { resumeHaltedSaga, retryFailedCompensation } from "@/saga/runner";
 import * as catalog from "@/services/catalog";
 import * as couponsService from "@/services/coupons";
 import * as serviceRequestsService from "@/services/service-requests";
@@ -236,6 +236,21 @@ export async function resumeSaga(sagaId: string): Promise<SimpleResult> {
   if (!UUID.test(sagaId)) return { ok: false, error: "Saga não encontrada." };
   const { resumed } = await resumeHaltedSaga(sagaId);
   if (!resumed) return { ok: false, error: "Essa saga não está parada." };
+  runOperationsAfterResponse();
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * Desfaz de novo uma saga cuja compensação falhou (`failed`), depois que alguém
+ * corrigiu a causa. As tentativas de desfazer recomeçam do zero; o avanço vai
+ * para a outbox, como no Retomar.
+ */
+export async function retryCompensation(sagaId: string): Promise<SimpleResult> {
+  await ensureAdmin();
+  if (!UUID.test(sagaId)) return { ok: false, error: "Saga não encontrada." };
+  const { resumed } = await retryFailedCompensation(sagaId);
+  if (!resumed) return { ok: false, error: "Essa saga não está parada com algo a desfazer." };
   runOperationsAfterResponse();
   refresh();
   return { ok: true };

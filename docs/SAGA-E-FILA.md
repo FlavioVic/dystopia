@@ -363,7 +363,7 @@ que cobre o atraso pedido (arredonda para cima: nunca sai antes da hora).
 | Publicação na outbox → broker | ilimitadas, backoff até 1 min | `queue/relay.ts` |
 | Passo compensável da saga | 3 por passo, depois compensa | `saga/orchestrator.ts` |
 | Passo retentável (depois do pivô) | 8 por passo, depois `halted` (retomar no painel) | `saga/orchestrator.ts` |
-| Compensação de um passo | 3 por passo, contadas (antes de executar) à parte das de aplicar (`saga_steps.compensation_attempts`); depois `failed` | `saga/orchestrator.ts › compensate` |
+| Compensação de um passo | 3 por passo, contadas (antes de executar) à parte das de aplicar (`saga_steps.compensation_attempts`); depois `failed` (**Desfazer de novo** no painel zera o contador e recomeça) | `saga/orchestrator.ts › compensate`, `saga/runner.ts › retryFailedCompensation` |
 | Comando de pagamento | 3; na última, responde com falha só se é certo que nada foi cobrado — senão DLQ e a consulta de status decide | `services/payments/consumer.ts` |
 | Comando de estorno (saga `refund`) | 3; depois responde a falha e a saga para em `halted` (retomar no painel) | `services/payments/consumer.ts` |
 | Página do extrato (conciliação) | 3; sem resposta em 15 min, a conciliação é abandonada e a próxima recomeça | `application/payment-reconciliation.ts` |
@@ -431,7 +431,7 @@ resto dessas camadas. Os **alertas** são uma função pura
 | Alerta | Nível | Quando |
 |---|---|---|
 | Saga parada depois do pagamento | crítico | `halted` (checkout ou estorno): retomar — ou, no checkout, estornar e cancelar |
-| Compensação falhou | crítico | saga em `failed`: algo aplicado não pôde ser desfeito |
+| Compensação falhou | crítico | saga em `failed`: algo aplicado não pôde ser desfeito — corrigir a causa e **Desfazer de novo** |
 | Cobrança aprovada sem pedido válido | crítico | conciliação (ver acima) |
 | Pedido pago sem cobrança aprovada | crítico | conciliação |
 | Cobrança sem resultado há mais de 30 min | crítico | conciliação |

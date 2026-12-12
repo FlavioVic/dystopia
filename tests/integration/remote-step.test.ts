@@ -17,7 +17,7 @@ import { purgeQueues, queueDepths } from "@/queue/broker";
 import { sendReply, readReplyTo } from "@/queue/reply";
 import { SAGA_QUEUE, SAGA_REPLY } from "@/saga/messaging";
 import { advanceSaga, getSagaWithSteps } from "@/saga/orchestrator";
-import { runSagaInline } from "@/saga/runner";
+import { retryFailedCompensation, runSagaInline } from "@/saga/runner";
 import { PAYMENT_AUTHORIZE, PAYMENT_REFUND, PAYMENTS_QUEUE } from "@/services/payments/contract";
 import { startCheckout } from "../helpers/checkout";
 import { closeDatabase, resetDatabase, seedCheckoutFixture } from "../helpers/db";
@@ -191,5 +191,29 @@ describe("passo remoto — compensação", () => {
     assert.equal(saga?.status, "failed");
     assert.match(saga?.lastError ?? "", /compensação de authorize-payment falhou/);
     assert.equal(await stockOf(fixture.product.id), 3, "para onde falhou: nada desfeito por cima");
+  });
+
+  it("estorno que falhou de vez é pedido de novo pelo Desfazer de novo, e a saga termina desfeita", async () => {
+    const { fixture, checkout } = await untilRefundRequested();
+    const [refund] = await commands(PAYMENT_REFUND);
+    const replyTo = readReplyTo(refund.payload as Record<string, unknown>);
+    assert.ok(replyTo);
+    await purgeQueues([PAYMENTS_QUEUE]);
+    await sendReply(db, replyTo, { ok: false, code: "gateway_unavailable", message: "Provedor fora.", attempts: 3 });
+    await work("saga");
+    assert.equal((await db.query.sagas.findFirst({ where: eq(sagas.id, checkout.sagaId) }))?.status, "failed");
+    assert.equal((await step(checkout.sagaId, "authorize-payment"))?.status, "failed");
+
+    assert.deepEqual(await retryFailedCompensation(checkout.sagaId), { resumed: true });
+    const reopened = await step(checkout.sagaId, "authorize-payment");
+    assert.equal(reopened?.status, "completed", "volta a contar como aplicado: o estorno sai de novo");
+    assert.equal(reopened?.compensationAttempts, 0);
+
+    const done = await settleSaga(checkout.sagaId, { inline: false });
+    assert.equal(done.status, "compensated");
+    assert.equal(await stockOf(fixture.product.id), 4);
+    const [refunded] = await paymentsDb.query.payments.findMany({ where: eq(payments.orderId, checkout.orderId) });
+    assert.equal(refunded.status, "refunded");
+    assert.equal((await commands(PAYMENT_REFUND)).length, 2, "um pedido de estorno por tentativa");
   });
 });
