@@ -3,5 +3,5 @@
   "framework": "nextjs",
   "regions": ["iad1"],
   "crons": [{ "path": "/api/cron/fila", "schedule": "0 9 * * *" }],
-  "git": { "deploymentEnabled": { "**": false, "main": true } }
+  "git": { "deploymentEnabled": false }
 }
