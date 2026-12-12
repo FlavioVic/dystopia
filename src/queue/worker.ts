@@ -37,6 +37,8 @@ export function defaultWorkerId(): string {
   return `worker-${process.pid}-${randomUUID().slice(0, 8)}`;
 }
 
+const INTERRUPTED_DELIVERY = "entrega interrompida sem ack (o consumidor caiu no meio?)";
+
 /**
  * Decide o destino de UMA mensagem e a encaminha. Não dá `ack` — quem
  * recebeu (push ou pull) dá, depois que isto voltou sem erro.
@@ -69,6 +71,26 @@ export async function handleDelivery(
     logger.error("mensagem sem handler foi para DLQ", { messageId: envelope.id, type: envelope.type });
     await route({ ...envelope, lastError: error }, "dead");
     return "dead";
+  }
+
+  // Reentrega do broker: a entrega anterior desta cópia terminou sem `ack`
+  // (consumidor morreu no meio, conexão caiu). Ela conta como tentativa —
+  // senão uma mensagem que derruba o processo voltaria para sempre sem chegar
+  // à DLQ (o contador só sobe quando o handler devolve ou lança). Esta cópia
+  // não roda: volta para a fila de trabalho com a tentativa contada (ou vai
+  // para a DLQ, se acabaram) e leva `ack`.
+  if (raw.fields.redelivered) {
+    const attempts = envelope.attempts + 1;
+    const fields = { messageId: envelope.id, type: envelope.type, attempt: attempts, error: INTERRUPTED_DELIVERY };
+    if (attempts >= envelope.maxAttempts) {
+      await route({ ...envelope, attempts, lastError: INTERRUPTED_DELIVERY }, "dead");
+      logger.error("mensagem foi para DLQ", fields);
+      return "dead";
+    }
+    await publishEnvelope(broker, { ...envelope, attempts, lastError: INTERRUPTED_DELIVERY }, { to: "work" });
+    await broker.publisher.waitForConfirms();
+    logger.warn("entrega interrompida; a mensagem volta com a tentativa contada", fields);
+    return "retried";
   }
 
   const message: QueueMessage = {

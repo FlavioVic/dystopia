@@ -553,6 +553,10 @@ export const sagas = pgTable(
     payload: jsonb("payload").notNull(), // entrada imutável da saga
     context: jsonb("context").notNull().default({}), // saídas acumuladas dos passos
     lastError: text("last_error"),
+    // Código da falha que levou a saga a compensar ("payment_declined"). Fica
+    // à parte de `last_error`, que o retry sobrescreve com o erro técnico dele:
+    // é deste campo que a compensação retomada tira o motivo do cancelamento.
+    failureCode: text("failure_code"),
     // Lease: quem está executando a saga agora e até quando. Garante que dois
     // consumidores (ou uma mensagem repetida) nunca avancem a mesma saga juntos.
     lockedBy: text("locked_by"),
@@ -579,6 +583,9 @@ export const sagaSteps = pgTable(
     position: integer("position").notNull(),
     status: sagaStepStatusEnum("status").notNull().default("pending"),
     attempts: integer("attempts").notNull().default(0),
+    // Tentativas de DESFAZER o passo — contador próprio: o passo que precisou
+    // de retry para ser aplicado não chega à compensação já sem tentativas.
+    compensationAttempts: integer("compensation_attempts").notNull().default(0),
     output: jsonb("output"),
     error: text("error"),
     // Passo remoto `waiting`: até quando a resposta é esperada. Vencido, a

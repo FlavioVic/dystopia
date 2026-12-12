@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { after, beforeEach, describe, it } from "node:test";
-import { eq } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { outbox } from "@/db/schema";
 import { enqueue, type QueueMessage } from "@/queue";
@@ -22,7 +22,7 @@ import {
 } from "@/queue/broker";
 import { peekDeadLetters, replayDeadLetters } from "@/queue/dead-letters";
 import { relayOutbox } from "@/queue/relay";
-import { drainQueues, startWorker, type Handlers } from "@/queue/worker";
+import { drainQueues, handleDelivery, startWorker, type Handlers } from "@/queue/worker";
 import { PermanentError, RetryableError } from "@/shared/errors";
 import { closeDatabase, resetDatabase } from "../helpers/db";
 
@@ -274,6 +274,43 @@ describe("política de retentativa", () => {
     const { seen, handlers } = recorder();
     await drain(handlers);
     assert.equal(seen.length, 1);
+    assert.equal(seen[0].attempt, 2, "a entrega que morreu contou como tentativa");
+  });
+
+  it("mensagem que derruba o consumidor não volta para sempre: a reentrega conta tentativa e, esgotadas, DLQ", async () => {
+    await enqueue(db, { type: "teste.job", queue: Q, maxAttempts: 2 });
+    await relayOutbox(db);
+    const broker = await getBroker();
+    const work = names(Q, broker.config).work;
+    const { seen, handlers } = recorder();
+
+    // Consumidor que pega a mensagem e morre sem ack (o canal fecha).
+    const crash = async () => {
+      const channel = await broker.connection.createChannel();
+      assert.ok(await channel.get(work, { noAck: false }), "pegou a mensagem");
+      await channel.close();
+    };
+    // O consumidor de verdade recebendo a próxima entrega — uma só.
+    const deliverOnce = async () => {
+      const channel = await broker.connection.createChannel();
+      const raw = await channel.get(work, { noAck: false });
+      assert.ok(raw, "pegou a mensagem");
+      const outcome = await handleDelivery(Q, raw, handlers);
+      channel.ack(raw);
+      await channel.close();
+      return { outcome, redelivered: raw.fields.redelivered };
+    };
+
+    await crash();
+    assert.deepEqual(await deliverOnce(), { outcome: "retried", redelivered: true }, "a entrega perdida conta");
+    await crash(); // a cópia com a tentativa contada derruba o consumidor de novo
+    assert.deepEqual(await deliverOnce(), { outcome: "dead", redelivered: true }, "2 de 2: DLQ, não laço");
+
+    assert.equal(seen.length, 0);
+    assert.deepEqual(await depth(), { ready: 0, retrying: 0, dead: 1 });
+    const [letter] = await peekDeadLetters(Q);
+    assert.equal(letter.attempts, 2);
+    assert.match(letter.error ?? "", /interrompida/);
   });
 
   it("fila de espera escolhida arredonda o atraso para cima", () => {
@@ -347,13 +384,21 @@ describe("worker de longa duração (push)", () => {
       handlers,
       relayEveryMs: 50,
     });
-    const until = async (cond: () => boolean) => {
+    const until = async (cond: () => boolean | Promise<boolean>) => {
       const deadline = Date.now() + 8_000;
-      while (!cond() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
+      while (!(await cond()) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
     };
 
     await enqueue(db, { type: "teste.job", queue: Q, payload: { n: 1 } });
     await until(() => seen.length >= 1);
+    // Só derruba depois que o relay recebeu o confirm da publicação: o broker
+    // entrega ao consumidor ANTES de confirmar mensagem persistente (confirma
+    // depois de gravar em disco). Derrubar nesse intervalo faz o relay publicar
+    // de novo — pelo menos uma vez, não perda — e a 1 chegaria duas vezes, o
+    // que não é o que este teste verifica.
+    await until(
+      async () => (await db.select({ id: outbox.id }).from(outbox).where(isNull(outbox.publishedAt))).length === 0,
+    );
 
     // Derruba a conexão por baixo do worker (o que acontece num restart do broker).
     const broker = await getBroker();

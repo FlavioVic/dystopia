@@ -45,14 +45,20 @@ export type StripeChargeInput = {
   orderId?: string;
 };
 
-export type StripeChargeResult = { transactionId: string; authorizedAt: Date };
+/**
+ * `succeeded`: cobrado. `processing`: o Stripe aceitou e ainda não decidiu —
+ * não é recusa nem aprovação; quem chamou guarda o PaymentIntent e pergunta
+ * de novo depois.
+ */
+export type StripeChargeResult =
+  { status: "succeeded"; transactionId: string; authorizedAt: Date } | { status: "processing"; transactionId: string };
 
 export async function stripeCharge(
   config: StripeConfig,
   input: StripeChargeInput,
   fetchImpl: FetchLike = fetch,
 ): Promise<StripeChargeResult> {
-  const intent = await call(config, fetchImpl, "payment_intents", input.idempotencyKey, {
+  const intent = await call(config, fetchImpl, "POST", "payment_intents", input.idempotencyKey, {
     amount: String(input.amountCents),
     currency: "brl",
     payment_method: input.paymentMethodId,
@@ -63,22 +69,43 @@ export async function stripeCharge(
     "automatic_payment_methods[allow_redirects]": "never",
     ...(input.orderId ? { "metadata[order_id]": input.orderId } : {}),
   });
+  return intentResult(intent);
+}
 
+/**
+ * Lê o PaymentIntent que ficou `processing` — o que o Stripe decidiu desde
+ * então. Só lê (GET): nunca cobra. Repetir o POST com a mesma chave não
+ * serviria: ele devolve a resposta GUARDADA (`processing` de novo).
+ */
+export async function stripeRetrieve(
+  config: StripeConfig,
+  paymentIntentId: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<StripeChargeResult> {
+  const intent = await call(config, fetchImpl, "GET", `payment_intents/${encodeURIComponent(paymentIntentId)}`);
+  return intentResult(intent);
+}
+
+function intentResult(intent: Record<string, unknown>): StripeChargeResult {
   const id = typeof intent.id === "string" ? intent.id : "";
   switch (intent.status) {
     case "succeeded":
-      return { transactionId: id, authorizedAt: new Date() };
+      return { status: "succeeded", transactionId: id, authorizedAt: new Date() };
     case "requires_action":
       throw new PermanentError(
         "authentication_required",
         "Esse cartão pede autenticação (3D Secure), que esta demonstração não faz. Use 4242 4242 4242 4242.",
         { paymentIntent: id },
       );
-    default:
+    case "requires_payment_method":
+    case "canceled":
       throw new PermanentError("payment_declined", "O Stripe não aprovou o pagamento.", {
         paymentIntent: id,
         status: intent.status,
       });
+    default:
+      // `processing` (e o que mais não for decisão): ainda não é recusa nem aprovação.
+      return { status: "processing", transactionId: id };
   }
 }
 
@@ -89,7 +116,7 @@ export async function stripeRefund(
   fetchImpl: FetchLike = fetch,
 ): Promise<{ reversed: boolean }> {
   try {
-    await call(config, fetchImpl, "refunds", input.idempotencyKey, { payment_intent: input.paymentIntentId });
+    await call(config, fetchImpl, "POST", "refunds", input.idempotencyKey, { payment_intent: input.paymentIntentId });
     return { reversed: true };
   } catch (error) {
     if (error instanceof PermanentError && error.details?.stripeCode === "charge_already_refunded") {
@@ -103,29 +130,40 @@ export async function stripeRefund(
 
 type StripeError = { type?: string; code?: string; decline_code?: string; message?: string };
 
+/**
+ * Erros de rede em que a requisição nem saiu daqui (sem conexão, DNS): o
+ * Stripe não recebeu, então não cobrou. Timeout e conexão caída no meio não
+ * entram — a requisição pode ter chegado.
+ */
+const NOT_SENT = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]);
+
 async function call(
   config: StripeConfig,
   fetchImpl: FetchLike,
+  method: "GET" | "POST",
   path: string,
-  idempotencyKey: string,
-  params: Record<string, string>,
+  idempotencyKey?: string,
+  params: Record<string, string> = {},
 ): Promise<Record<string, unknown>> {
   let response: Response;
   try {
     response = await fetchImpl(`${API}/${path}`, {
-      method: "POST",
+      method,
       headers: {
         Authorization: `Bearer ${config.secretKey}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Idempotency-Key": idempotencyKey,
+        ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
-      body: new URLSearchParams(params).toString(),
+      ...(method === "POST" ? { body: new URLSearchParams(params).toString() } : {}),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (error) {
-    // Nem chegou resposta: o Stripe pode não ter recebido — o retry resolve.
+    // Sem resposta: o retry resolve. Se a requisição nem saiu (conexão
+    // recusada, DNS), é certo que o Stripe não cobrou; timeout, não se sabe.
+    const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
     throw new RetryableError("gateway_unavailable", "O Stripe não respondeu.", {
       cause: error instanceof Error ? error.message : String(error),
+      ...(typeof code === "string" && NOT_SENT.has(code) ? { notCharged: true } : {}),
     });
   }
 
@@ -138,21 +176,43 @@ async function call(
 export function toAppError(status: number, error: StripeError): Error {
   const details = { httpStatus: status, stripeCode: error.code, declineCode: error.decline_code };
 
-  if (status === 429 || status >= 500) {
+  // 429: recusado na porta, sem processar (`notCharged`). 5xx: o Stripe pode
+  // ter processado — resultado desconhecido.
+  if (status === 429) {
+    return new RetryableError("gateway_unavailable", "O Stripe está indisponível no momento.", {
+      ...details,
+      notCharged: true,
+    });
+  }
+  if (status >= 500) {
     return new RetryableError("gateway_unavailable", "O Stripe está indisponível no momento.", details);
   }
   if (error.type === "card_error") {
-    // processing_error é falha do processador, não do cartão: vale tentar de novo.
+    // processing_error é falha do processador, não do cartão: vale tentar de
+    // novo — e a tentativa falhou, não cobrou.
     if (error.code === "processing_error") {
-      return new RetryableError("gateway_unavailable", "Falha temporária ao processar o cartão.", details);
+      return new RetryableError("gateway_unavailable", "Falha temporária ao processar o cartão.", {
+        ...details,
+        notCharged: true,
+      });
     }
     return new PermanentError("payment_declined", declineMessage(error.decline_code ?? error.code), details);
   }
   if (status === 401 || status === 403) {
     return new PermanentError("gateway_misconfigured", "Chave do Stripe inválida ou sem permissão.", details);
   }
-  if (status === 409) {
+  if (error.type === "idempotency_error") {
     return new PermanentError("idempotency_conflict", "Requisição repetida com dados diferentes.", details);
+  }
+  if (status === 409) {
+    // `idempotency_key_in_use`: outra requisição com a mesma chave ainda está
+    // em andamento no Stripe — o resultado dela é o desta. Tentar depois
+    // devolve o que ela decidiu; recusar aqui cancelaria um pedido cobrado.
+    return new RetryableError(
+      "payment_in_progress",
+      "Outra tentativa desta cobrança ainda está em andamento.",
+      details,
+    );
   }
   return new PermanentError("payment_invalid", error.message ?? "O Stripe recusou a requisição.", details);
 }

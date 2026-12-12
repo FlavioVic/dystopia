@@ -20,6 +20,7 @@ import {
   stripeCharge,
   stripeConfigFromEnv,
   stripeRefund,
+  stripeRetrieve,
   type FetchLike,
   type StripeConfig,
 } from "./stripe";
@@ -36,11 +37,10 @@ export type ChargeInput = {
   orderId?: string;
 };
 
-export type ChargeResult = {
-  transactionId: string;
-  provider: string;
-  authorizedAt: Date;
-};
+/** Cobrado (`paid`) ou aceito e ainda sem decisão do provedor (`processing`). */
+export type ChargeResult =
+  | { status: "paid"; transactionId: string; provider: string; authorizedAt: Date }
+  | { status: "processing"; transactionId: string; provider: string };
 
 export const PROVIDER = "simulado";
 
@@ -63,6 +63,14 @@ export function testScenarioOf(token: string | undefined): TestPaymentScenario |
   if (!token) return null;
   const entry = Object.entries(TEST_PAYMENT_TOKENS).find(([, value]) => value === token);
   return entry ? (entry[0] as TestPaymentScenario) : null;
+}
+
+/**
+ * Provedor que vai cobrar este token — sabido antes de cobrar, para a cobrança
+ * nascer registrada (`pending`) antes de o provedor ser chamado.
+ */
+export function providerFor(paymentToken: string | undefined): string {
+  return !testScenarioOf(paymentToken) && paymentToken?.startsWith("pm_") ? STRIPE_PROVIDER : PROVIDER;
 }
 
 /**
@@ -98,9 +106,11 @@ export async function charge(input: ChargeInput, deps: GatewayDeps = defaultDeps
   }
 
   if (mode === "unavailable" || (mode === "flaky_once" && attempt === 1)) {
+    // O simulado falha ANTES de cobrar: é certo que nada foi cobrado.
     throw new RetryableError("gateway_unavailable", "Provedor de pagamento indisponível.", {
       attempt,
       mode,
+      notCharged: true,
     });
   }
 
@@ -125,14 +135,46 @@ export async function charge(input: ChargeInput, deps: GatewayDeps = defaultDeps
       },
       deps.fetch,
     );
-    return { ...result, provider: STRIPE_PROVIDER };
+    return result.status === "succeeded"
+      ? {
+          status: "paid",
+          transactionId: result.transactionId,
+          authorizedAt: result.authorizedAt,
+          provider: STRIPE_PROVIDER,
+        }
+      : { status: "processing", transactionId: result.transactionId, provider: STRIPE_PROVIDER };
   }
 
   return {
+    status: "paid",
     transactionId: transactionIdFor(input.idempotencyKey),
     provider: PROVIDER,
     authorizedAt: new Date(),
   };
+}
+
+/**
+ * O que o provedor decidiu sobre uma cobrança que ficou processando (só
+ * lê). `null`: o provedor não tem o que consultar — quem chamou cobra de
+ * novo, com a mesma chave.
+ */
+export async function lookup(
+  input: { provider: string; transactionId: string | null },
+  deps: GatewayDeps = defaultDeps(),
+): Promise<ChargeResult | null> {
+  if (input.provider !== STRIPE_PROVIDER || !input.transactionId) return null;
+  if (!deps.stripe) {
+    throw new RetryableError("gateway_misconfigured", "Stripe não configurado para consultar a cobrança.");
+  }
+  const result = await stripeRetrieve(deps.stripe, input.transactionId, deps.fetch);
+  return result.status === "succeeded"
+    ? {
+        status: "paid",
+        transactionId: result.transactionId,
+        authorizedAt: result.authorizedAt,
+        provider: STRIPE_PROVIDER,
+      }
+    : { status: "processing", transactionId: result.transactionId, provider: STRIPE_PROVIDER };
 }
 
 export async function reverse(

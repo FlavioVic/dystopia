@@ -10,15 +10,16 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { changeOrderStatus } from "@/application/admin-orders";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { orders, products } from "@/db/schema";
+import { products } from "@/db/schema";
 import { getCurrentUser, isAdmin } from "@/lib/data/auth";
 import { mediaStorageFromEnv } from "@/lib/media-storage";
 import { IMAGE_CONTENT_TYPES, checkImageUpload } from "@/lib/product-media";
-import { canTransition, isOrderStatus, ORDER_STATUS_LABELS, type OrderStatus } from "@/lib/order-status";
+import { isOrderStatus } from "@/lib/order-status";
 import { parseCouponForm } from "@/lib/validation/coupon";
 import { parseProductForm } from "@/lib/validation/product";
 import { parseVariantForm } from "@/lib/validation/variant";
@@ -28,7 +29,6 @@ import { replayDeadLetters } from "@/queue/dead-letters";
 import { resumeHaltedSaga } from "@/saga/runner";
 import * as catalog from "@/services/catalog";
 import * as couponsService from "@/services/coupons";
-import { transitionOrder } from "@/services/orders";
 import * as serviceRequestsService from "@/services/service-requests";
 import { PermanentError } from "@/shared/errors";
 
@@ -40,31 +40,20 @@ async function ensureAdmin() {
 export type AdminFormState = { errors?: Record<string, string>; message?: string } | undefined;
 export type SimpleResult = { ok: boolean; error?: string };
 
-export async function updateOrderStatus(orderId: string, status: string): Promise<SimpleResult> {
+/**
+ * Muda o status de um pedido à mão. A regra (status da saga, transição
+ * válida, status que a tela mostrou) é do caso de uso; aqui só se valida a
+ * entrada. `from` é o status que a tela mostrava quando a pessoa escolheu.
+ */
+export async function updateOrderStatus(orderId: string, status: string, from?: string): Promise<SimpleResult> {
   await ensureAdmin();
-  if (!isOrderStatus(status)) return { ok: false, error: "Status inválido." };
-
-  const order = await db.query.orders.findFirst({
-    where: eq(orders.id, orderId),
-    columns: { id: true, status: true },
-  });
-  if (!order) return { ok: false, error: "Pedido não encontrado." };
-
-  const current = order.status as OrderStatus;
-  if (current !== status && !canTransition(current, status)) {
-    return {
-      ok: false,
-      error: `Não é possível ir de "${ORDER_STATUS_LABELS[current]}" para "${ORDER_STATUS_LABELS[status]}".`,
-    };
+  if (!UUID.test(orderId)) return { ok: false, error: "Pedido não encontrado." };
+  if (!isOrderStatus(status) || (from !== undefined && !isOrderStatus(from))) {
+    return { ok: false, error: "Status inválido." };
   }
 
-  try {
-    await transitionOrder(db, orderId, status);
-  } catch (error) {
-    if (error instanceof PermanentError) return { ok: false, error: error.message };
-    throw error;
-  }
-
+  const result = await changeOrderStatus({ orderId, to: status, ...(from ? { from } : {}) });
+  if (!result.ok) return result;
   refresh();
   return { ok: true };
 }

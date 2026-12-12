@@ -87,6 +87,9 @@ const SETTLED_STATUSES = ["completed", "compensated", "failed", "halted"] as con
 
 const GENERIC_FAILURE = "Não foi possível concluir.";
 
+/** Código de falha do passo cujas tentativas acabaram sem resultado (ver `execute`). */
+export const ATTEMPTS_EXHAUSTED = "attempts_exhausted";
+
 type Context = Record<string, unknown>;
 
 export async function advanceSaga(sagaId: string, options: AdvanceOptions = {}): Promise<AdvanceOutcome> {
@@ -178,7 +181,12 @@ async function execute(
   const beginCompensation = async (code: string, message: string): Promise<AdvanceOutcome> => {
     const reason = definition.describeFailure?.(code) ?? GENERIC_FAILURE;
     await db.transaction(async (tx) => {
-      await writeSaga(tx, saga.id, { status: "compensating", lastError: `${code}: ${message}`, updatedAt: now });
+      await writeSaga(tx, saga.id, {
+        status: "compensating",
+        failureCode: code,
+        lastError: `${code}: ${message}`,
+        updatedAt: now,
+      });
     });
     return compensate({ ...saga, status: "compensating" }, definition, payload, {
       ...options,
@@ -210,10 +218,11 @@ async function execute(
     return { status: "halted", step: step.name, reason: message };
   };
 
-  // Já estava compensando (retomada de uma compensação que falhou antes). O
-  // código original está no começo de `last_error` ("payment_declined: …").
+  // Já estava compensando (retry ou retomada de uma compensação que falhou
+  // antes). O código vem de `failure_code`: `last_error` é a última falha de
+  // qualquer coisa (o retry da compensação escreve lá o erro técnico dele).
   if (saga.status === "compensating") {
-    const code = saga.lastError?.split(":")[0]?.trim() || "resumed";
+    const code = saga.failureCode ?? legacyFailureCode(saga.lastError);
     return compensate(saga, definition, payload, {
       ...options,
       reason: definition.describeFailure?.(code) ?? GENERIC_FAILURE,
@@ -285,6 +294,20 @@ async function execute(
       await releaseLease(saga.id, now);
       logger.debug("passo remoto enviado, aguardando resposta", { sagaId: saga.id, step: step.name });
       return { status: "waiting", step: step.name };
+    }
+
+    // As tentativas registradas acabaram sem resultado: cada executor contou a
+    // sua antes de executar e morreu no meio (processo derrubado, banco que
+    // não respondeu nem para gravar a falha). Executar de novo seria girar
+    // para sempre — o passo desiste como se a última tivesse falhado.
+    if (attempt > attemptsFor(step)) {
+      const message = `${step.name}: ${attempt - 1} tentativas terminaram sem resultado (o executor caiu no meio).`;
+      await db.transaction(async (tx) => {
+        await finishStep(tx, saga.id, step.name, "failed", null, new Date(), message);
+      });
+      logger.error("passo esgotou as tentativas sem resultado", { sagaId: saga.id, step: step.name });
+      if (step.kind === "retriable") return halt(step, ATTEMPTS_EXHAUSTED, message);
+      return beginCompensation(ATTEMPTS_EXHAUSTED, message);
     }
 
     // Tentativa é registrada ANTES de executar (invariante 4).
@@ -387,7 +410,9 @@ async function compensate(
 
   for (const row of applied) {
     const step = byName.get(row.name);
-    const attempt = row.attempts + 1;
+    // Contador próprio da compensação: as tentativas de APLICAR o passo não
+    // contam aqui (um passo aplicado na 2ª tentativa desfaz com todas as dele).
+    const attempt = row.compensationAttempts + 1;
     const ctx: StepContext<never> = {
       sagaId: saga.id,
       correlationId: saga.correlationId,
@@ -408,13 +433,27 @@ async function compensate(
       return { status: "waiting", step: row.name };
     }
 
+    // Mesma regra do caminho feliz: a tentativa conta ANTES de executar, e a
+    // que passa do máximo não roda (as anteriores morreram no meio).
+    if (attempt > maxAttempts) {
+      const fatal = `compensação de ${row.name} falhou: ${attempt - 1} tentativas terminaram sem resultado`;
+      await markFailed(saga.id, fatal, now);
+      logger.error("saga precisa de intervenção manual", { sagaId: saga.id, step: row.name, error: fatal });
+      return { status: "failed", reason: fatal };
+    }
+    await db.transaction(async (tx) => {
+      await countCompensationAttempt(tx, saga.id, row.name, attempt);
+    });
+
     try {
       await db.transaction(async (tx) => {
         const skipped = isSkipped(row.output);
         if (step && !isRemoteStep(step) && step.compensate && !skipped) {
           await step.compensate(ctx, tx);
         }
-        await finishStep(tx, saga.id, row.name, "compensated", row.output, new Date(), null, attempt);
+        await finishStep(tx, saga.id, row.name, "compensated", row.output, new Date(), null, {
+          compensationAttempts: attempt,
+        });
       });
       logger.debug("passo compensado", { sagaId: saga.id, step: row.name });
     } catch (error) {
@@ -423,7 +462,7 @@ async function compensate(
       if (attempt < maxAttempts) {
         const runAt = nextRunAt(attempt, now, options.backoff);
         await db.transaction(async (tx) => {
-          await bumpStepAttempts(tx, saga.id, row.name, attempt, message);
+          await recordStepError(tx, saga.id, row.name, message);
         });
         await holdUntil(saga.id, runAt, message);
         logger.warn("compensação falhou, vai tentar de novo", {
@@ -454,7 +493,8 @@ async function compensate(
       status: "compensated",
       lockedBy: null,
       leaseUntil: null,
-      lastError: saga.lastError ?? `${code}: ${reason}`,
+      // O motivo do desfecho — não o erro de algum retry que ficou para trás.
+      lastError: `${code}: ${reason}`,
       finishedAt: now,
       updatedAt: now,
     });
@@ -500,7 +540,7 @@ async function finishStep(
   output: unknown,
   at: Date,
   error: string | null = null,
-  attempts?: number,
+  counters: { attempts?: number; compensationAttempts?: number } = {},
 ): Promise<void> {
   await tx
     .update(sagaSteps)
@@ -510,7 +550,8 @@ async function finishStep(
       error,
       finishedAt: at,
       deadlineAt: null,
-      ...(attempts == null ? {} : { attempts }),
+      ...(counters.attempts == null ? {} : { attempts: counters.attempts }),
+      ...(counters.compensationAttempts == null ? {} : { compensationAttempts: counters.compensationAttempts }),
     })
     .where(and(eq(sagaSteps.sagaId, sagaId), eq(sagaSteps.name, name)));
 }
@@ -529,16 +570,22 @@ async function markWaiting(tx: Transaction, sagaId: string, step: SagaStep<never
     .where(and(eq(sagaSteps.sagaId, sagaId), eq(sagaSteps.name, step.name)));
 }
 
-async function bumpStepAttempts(
+async function countCompensationAttempt(
   tx: Transaction,
   sagaId: string,
   name: string,
-  attempts: number,
-  error: string,
+  compensationAttempts: number,
 ): Promise<void> {
   await tx
     .update(sagaSteps)
-    .set({ attempts, error })
+    .set({ compensationAttempts })
+    .where(and(eq(sagaSteps.sagaId, sagaId), eq(sagaSteps.name, name)));
+}
+
+async function recordStepError(tx: Transaction, sagaId: string, name: string, error: string): Promise<void> {
+  await tx
+    .update(sagaSteps)
+    .set({ error })
     .where(and(eq(sagaSteps.sagaId, sagaId), eq(sagaSteps.name, name)));
 }
 
@@ -592,6 +639,16 @@ function mergeOutput(context: Context, output: unknown): Context {
 function outputCode(output: unknown): string {
   const code = output && typeof output === "object" ? (output as Record<string, unknown>).code : null;
   return typeof code === "string" ? code : "remote_failure";
+}
+
+/**
+ * Saga que começou a compensar antes de `failure_code` existir: o código
+ * estava no começo de `last_error` — se ainda for um código, e não o erro
+ * técnico de um retry que escreveu por cima.
+ */
+function legacyFailureCode(lastError: string | null): string {
+  const head = lastError?.split(":")[0]?.trim() ?? "";
+  return /^[a-z][a-z0-9_]*$/.test(head) ? head : "resumed";
 }
 
 function isSkipped(output: unknown): boolean {
@@ -673,8 +730,10 @@ export async function applyStepReply(reply: StepReply, options: { now?: Date } =
 
     if (reply.kind === "status") return applyStatusReply(tx, reply, row, now);
 
-    // Tentativas que o outro serviço gastou (o retry agora é dele).
-    const attempts = reply.phase === "invoke" ? reply.result.attempts : row.attempts + reply.result.attempts;
+    // Tentativas que o outro serviço gastou (o retry agora é dele). As de
+    // desfazer vão para o contador da compensação.
+    const attempts =
+      reply.phase === "invoke" ? reply.result.attempts : row.compensationAttempts + reply.result.attempts;
     await applyResult(tx, reply, row, reply.result, attempts, now);
     return true;
   });
@@ -690,21 +749,27 @@ async function applyResult(
 ): Promise<void> {
   if (reply.phase === "invoke") {
     if (result.ok) {
-      await finishStep(tx, reply.sagaId, reply.step, "completed", result.output, now, null, attempts);
+      await finishStep(tx, reply.sagaId, reply.step, "completed", result.output, now, null, { attempts });
     } else {
-      await finishStep(tx, reply.sagaId, reply.step, "failed", { code: result.code }, now, result.message, attempts);
+      await finishStep(tx, reply.sagaId, reply.step, "failed", { code: result.code }, now, result.message, {
+        attempts,
+      });
     }
     return;
   }
 
   if (result.ok) {
-    await finishStep(tx, reply.sagaId, reply.step, "compensated", row.output, now, null, attempts);
+    await finishStep(tx, reply.sagaId, reply.step, "compensated", row.output, now, null, {
+      compensationAttempts: attempts,
+    });
     return;
   }
 
   // Desfazer remoto falhou de vez: algo aplicado não pôde ser desfeito.
   const fatal = `compensação de ${reply.step} falhou: ${result.message}`;
-  await finishStep(tx, reply.sagaId, reply.step, "failed", row.output, now, result.message, attempts);
+  await finishStep(tx, reply.sagaId, reply.step, "failed", row.output, now, result.message, {
+    compensationAttempts: attempts,
+  });
   await writeSaga(tx, reply.sagaId, {
     status: "failed",
     lastError: fatal,
@@ -736,9 +801,10 @@ async function applyStatusReply(tx: Transaction, reply: StepReply, row: SagaStep
     outcome: resolution.outcome,
   });
 
+  const counted = reply.phase === "invoke" ? row.attempts : row.compensationAttempts;
   switch (resolution.outcome) {
     case "succeeded":
-      await applyResult(tx, reply, row, { ok: true, output: resolution.output, attempts: 0 }, row.attempts, now);
+      await applyResult(tx, reply, row, { ok: true, output: resolution.output, attempts: 0 }, counted, now);
       return true;
     case "failed":
       await applyResult(
@@ -746,7 +812,7 @@ async function applyStatusReply(tx: Transaction, reply: StepReply, row: SagaStep
         reply,
         row,
         { ok: false, code: resolution.code, message: resolution.message, attempts: 0 },
-        row.attempts,
+        counted,
         now,
       );
       return true;
