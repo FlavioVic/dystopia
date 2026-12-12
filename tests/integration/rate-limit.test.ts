@@ -9,7 +9,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { rateLimits } from "@/db/schema";
 import { ACTION_LIMITS, limitAction, retryMessage } from "@/lib/action-limits";
-import { consumeRateLimit, pruneRateLimits, refundRateLimits } from "@/services/rate-limit";
+import { consumeRateLimit, peekRateLimit, pruneRateLimits, refundRateLimits } from "@/services/rate-limit";
 import { closeDatabase, resetDatabase } from "../helpers/db";
 
 const RULE = { limit: 3, windowSeconds: 60 };
@@ -64,6 +64,19 @@ describe("limite de tentativas", () => {
     assert.equal(results.filter((r) => r.allowed).length, RULE.limit);
     const [row] = await db.select().from(rateLimits).where(eq(rateLimits.key, "login:ip:9.9.9.9"));
     assert.equal(row.hits, 10);
+  });
+
+  it("ler o contador não gasta tentativa; sem janela aberta, não há o que ler", async () => {
+    assert.equal(await peekRateLimit(db, "teto", RULE), null, "nunca usada");
+    for (let i = 0; i < 2; i++) await consumeRateLimit(db, "teto", RULE);
+
+    const usage = await peekRateLimit(db, "teto", RULE);
+    assert.equal(usage?.hits, 2);
+    assert.ok(usage && usage.resetsInSeconds > 0 && usage.resetsInSeconds <= 60);
+    assert.equal((await peekRateLimit(db, "teto", RULE))?.hits, 2, "ler de novo não conta");
+
+    await ageWindow("teto", 61);
+    assert.equal(await peekRateLimit(db, "teto", RULE), null, "janela vencida");
   });
 
   it("devolver a vaga desconta uma tentativa, sem passar de zero", async () => {

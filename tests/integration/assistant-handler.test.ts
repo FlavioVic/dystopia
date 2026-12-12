@@ -1,14 +1,16 @@
 /**
  * `POST /api/assistente` de ponta a ponta, menos o modelo: origem, validação,
- * limite por IP no Postgres, instruções montadas com dado real, ferramenta
- * executada contra o banco e erro do provedor virando resposta legível.
+ * limite por IP e teto do site no Postgres, instruções montadas com dado real,
+ * ferramenta executada contra o banco e erro do provedor virando resposta legível.
  */
 
 import assert from "node:assert/strict";
 import { after, beforeEach, describe, it } from "node:test";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, coupons, products, serviceRequests } from "@/db/schema";
-import { handleAssistantMessage } from "@/lib/assistant/handler";
+import { categories, coupons, products, rateLimits, serviceRequests } from "@/db/schema";
+import { ASSISTANT_BUDGET, ASSISTANT_BUDGET_KEY } from "@/lib/assistant/budget";
+import { ASSISTANT_LIMITS, handleAssistantMessage } from "@/lib/assistant/handler";
 import {
   AssistantBusyError,
   AssistantUnavailableError,
@@ -32,6 +34,25 @@ function model(replies: ChatReply[]) {
     return replies.shift() ?? { content: "fim", toolCalls: [] };
   };
   return { complete, seen };
+}
+
+/** O dia já gasto por outros visitantes: sobram `left` mensagens no teto do site. */
+async function budgetLeft(left: number): Promise<void> {
+  await db
+    .insert(rateLimits)
+    .values({ key: ASSISTANT_BUDGET_KEY, hits: ASSISTANT_BUDGET.limit - left, windowStartedAt: new Date() });
+}
+
+async function budgetUsed(): Promise<number> {
+  const [row] = await db.select().from(rateLimits).where(eq(rateLimits.key, ASSISTANT_BUDGET_KEY));
+  return row?.hits ?? 0;
+}
+
+let ipCounter = 0;
+/** Um IP novo por mensagem: muitos visitantes, ou um robô com muitos IPs. */
+function freshIp(): string {
+  ipCounter += 1;
+  return `203.0.${(ipCounter >> 8) & 255}.${ipCounter & 255}`;
 }
 
 const failing =
@@ -137,6 +158,71 @@ describe("assistente — porta de entrada", () => {
       (await handleAssistantMessage({ headers: sameOrigin, body, context: visitor, complete: fake.complete })).status,
       200,
     );
+  });
+
+  it("teto do site: muitos IPs gastam o orçamento do dia; depois dele, aviso amigável sem chamar o modelo", async () => {
+    await budgetLeft(2);
+    const fake = model([]);
+    const send = () =>
+      handleAssistantMessage({
+        headers: sameOrigin,
+        body,
+        context: { userId: null, ip: freshIp() },
+        complete: fake.complete,
+      });
+
+    assert.equal((await send()).status, 200);
+    assert.equal((await send()).status, 200);
+    const calls = fake.seen.length;
+
+    const over = await send();
+    assert.equal(over.status, 503);
+    assert.match((over.body as { error: string }).error, /limite de conversas do dia.*volta em cerca de \d+ h/);
+    assert.equal(fake.seen.length, calls, "o provedor não é chamado");
+  });
+
+  it("teto do site contado de forma atômica: mensagens simultâneas não passam dele", async () => {
+    await budgetLeft(3);
+    const fake = model([]);
+    const responses = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        handleAssistantMessage({
+          headers: sameOrigin,
+          body,
+          context: { userId: null, ip: freshIp() },
+          complete: fake.complete,
+        }),
+      ),
+    );
+
+    assert.equal(responses.filter((r) => r.status === 200).length, 3);
+    assert.equal(responses.filter((r) => r.status === 503).length, 7);
+    assert.equal(fake.seen.length, 3, "só as 3 dentro do teto chegam ao modelo");
+  });
+
+  it("um IP só não esgota o teto do site: o limite diário por IP barra antes, sem gastar o teto", async () => {
+    assert.ok(ASSISTANT_LIMITS.ipDaily.limit < ASSISTANT_BUDGET.limit, "sobra teto para os outros visitantes");
+    const ip = "198.51.100.42";
+    // O dia inteiro deste IP, em rajadas que o limite de 10 min deixou passar.
+    await db
+      .insert(rateLimits)
+      .values({ key: `assistant:ip-day:${ip}`, hits: ASSISTANT_LIMITS.ipDaily.limit, windowStartedAt: new Date() });
+    const fake = model([]);
+
+    const blocked = await handleAssistantMessage({
+      headers: sameOrigin,
+      body,
+      context: { userId: null, ip },
+      complete: fake.complete,
+    });
+
+    assert.equal(blocked.status, 429);
+    assert.match(
+      (blocked.body as { error: string }).error,
+      /^Limite de mensagens atingido\. Nova tentativa em \d+ h\.$/,
+    );
+    assert.equal(fake.seen.length, 0);
+    assert.equal(await budgetUsed(), 0, "mensagem barrada por IP não conta no teto do site");
   });
 
   it("provedor no limite vira 503 com o tempo de espera; fora do ar, 503 sem detalhe interno", async () => {

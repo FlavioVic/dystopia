@@ -106,6 +106,20 @@ describe("alertas da operação", () => {
     assert.match(alert.detail, /Nada é estornado/);
   });
 
+  it("teto do assistente esgotado é crítico (alguém decide: visita de verdade ou abuso); abaixo dele, nada", () => {
+    const usage = (used: number) => ({ used, limit: 200, resetsInSeconds: 5 * 60 * 60 });
+    assert.deepEqual(computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { assistant: usage(199) }), []);
+    assert.deepEqual(computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { assistant: null }), []);
+
+    const [alert] = computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { assistant: usage(200) });
+    assert.equal(alert.id, "assistant-budget");
+    assert.equal(alert.level, "critical");
+    assert.match(alert.title, /200 mensagens/);
+    assert.match(alert.detail, /sem chamar o provedor/);
+    assert.match(alert.detail, /5 h/, "diz quando o teto vira");
+    assert.match(alert.detail, /ASSISTANT_DAILY_BUDGET/);
+  });
+
   it("e-mail só para o crítico, e o dia do alerta é o de Brasília", () => {
     const alerts = computeAlerts({ ...healthyQueue, dead: 1 }, { ...healthySagas, stuck: 1 });
     assert.deepEqual(
@@ -122,12 +136,14 @@ describe("alertas da conciliação entre pagamentos e pedidos", () => {
 
   it("cada tipo de divergência é um alerta crítico, com a contagem e os pedidos", () => {
     const alerts = computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, {
-      discrepancies: [
-        found("charge_without_order", "DYS-2026-000001"),
-        found("charge_without_order", null),
-        found("order_without_charge", "DYS-2026-000003"),
-        found("charge_stuck", "DYS-2026-000004"),
-      ] as never,
+      reconciliation: {
+        discrepancies: [
+          found("charge_without_order", "DYS-2026-000001"),
+          found("charge_without_order", null),
+          found("order_without_charge", "DYS-2026-000003"),
+          found("charge_stuck", "DYS-2026-000004"),
+        ] as never,
+      },
     });
     assert.deepEqual(
       alerts.map((a) => [a.id, a.level]),
@@ -145,8 +161,11 @@ describe("alertas da conciliação entre pagamentos e pedidos", () => {
   });
 
   it("conciliação em dia (ou que ainda não rodou) não alerta", () => {
-    assert.deepEqual(computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { discrepancies: [] }), []);
-    assert.deepEqual(computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, null), []);
+    assert.deepEqual(
+      computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { reconciliation: { discrepancies: [] } }),
+      [],
+    );
+    assert.deepEqual(computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { reconciliation: null }), []);
   });
 });
 

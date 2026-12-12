@@ -9,10 +9,12 @@
 
 import QRCode from "qrcode";
 import { redirect } from "next/navigation";
-import { confirmMfaEnrollment as enableMfa } from "@/application/mfa";
+import { confirmMfaEnrollment as enableMfa, limitSecondFactor } from "@/application/mfa";
 import { db } from "@/db";
-import { limitAction } from "@/lib/action-limits";
+import { retryMessage } from "@/lib/action-limits";
 import { getCurrentUser, type CurrentUser } from "@/lib/data/auth";
+import { readKnownDeviceToken } from "@/lib/known-device";
+import { getRequestIp } from "@/lib/request-ip";
 import { readSessionToken } from "@/lib/session";
 import { PermanentError } from "@/shared/errors";
 import { beginEnrollment, regenerateRecoveryCodes, removeAuthenticator } from "@/services/mfa";
@@ -46,6 +48,17 @@ async function requireAdminAccount(): Promise<CurrentUser> {
   return user;
 }
 
+/** Conta a tentativa de código no contador desta origem; a mensagem quando passou do limite. */
+async function secondFactorLimited(userId: string, code: string): Promise<string | null> {
+  const limit = await limitSecondFactor({
+    userId,
+    code,
+    ip: await getRequestIp(),
+    deviceToken: await readKnownDeviceToken(),
+  });
+  return limit.allowed ? null : retryMessage(limit.retryAfterSeconds);
+}
+
 /** Gera o segredo e devolve o QR. O segredo em claro só existe nesta resposta. */
 export async function startMfaEnrollment(): Promise<MfaStartState> {
   const user = await requireAdminAccount();
@@ -75,15 +88,12 @@ export async function confirmMfaEnrollment(_prev: MfaConfirmState, formData: For
   const token = await readSessionToken();
   if (!token) redirect("/entrar");
 
-  const limited = (await limitAction("mfa", `user:${user.id}`)) ?? (await limitAction("mfaDaily", `user:${user.id}`));
+  const code = String(formData.get("code") ?? "");
+  const limited = await secondFactorLimited(user.id, code);
   if (limited) return { message: limited };
 
   try {
-    const codes = await enableMfa({
-      userId: user.id,
-      currentSessionToken: token,
-      code: String(formData.get("code") ?? ""),
-    });
+    const codes = await enableMfa({ userId: user.id, currentSessionToken: token, code });
     if (!codes)
       return { message: "Código não confere. Confira a hora do celular e digite o código que está na tela agora." };
     return { recoveryCodes: codes };
@@ -98,10 +108,11 @@ export type RecoveryCodesState = { recoveryCodes?: string[]; message?: string } 
 /** Códigos de recuperação novos (os antigos param de valer). Pede o código do autenticador. */
 export async function newRecoveryCodes(_prev: RecoveryCodesState, formData: FormData): Promise<RecoveryCodesState> {
   const user = await requireAdminAccount();
-  const limited = (await limitAction("mfa", `user:${user.id}`)) ?? (await limitAction("mfaDaily", `user:${user.id}`));
+  const code = String(formData.get("code") ?? "");
+  const limited = await secondFactorLimited(user.id, code);
   if (limited) return { message: limited };
 
-  const codes = await regenerateRecoveryCodes(db, user.id, String(formData.get("code") ?? ""));
+  const codes = await regenerateRecoveryCodes(db, user.id, code);
   if (!codes) return { message: "Código inválido ou já usado." };
   return { recoveryCodes: codes };
 }
@@ -114,10 +125,11 @@ export async function replaceAuthenticator(
   formData: FormData,
 ): Promise<ReplaceAuthenticatorState> {
   const user = await requireAdminAccount();
-  const limited = (await limitAction("mfa", `user:${user.id}`)) ?? (await limitAction("mfaDaily", `user:${user.id}`));
+  const code = String(formData.get("code") ?? "");
+  const limited = await secondFactorLimited(user.id, code);
   if (limited) return { message: limited };
 
-  if (!(await removeAuthenticator(db, user.id, String(formData.get("code") ?? "")))) {
+  if (!(await removeAuthenticator(db, user.id, code))) {
     return { message: "Código inválido ou já usado." };
   }
   redirect("/conta/seguranca");

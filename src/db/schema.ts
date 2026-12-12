@@ -98,7 +98,8 @@ export const sessions = pgTable(
 );
 
 // Navegador onde a pessoa já entrou (cookie `known_device`). Não autentica
-// nada: só escolhe qual contador do limite de login vale (ver services/known-devices).
+// nada: só escolhe qual contador do limite de login (e do código do
+// autenticador) vale (ver services/known-devices).
 export const knownDevices = pgTable(
   "known_devices",
   {
@@ -108,6 +109,10 @@ export const knownDevices = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }).notNull().defaultNow(),
+    // Última vez que este navegador passou pelo código do autenticador desta
+    // conta. Só com ele o código ganha contador próprio aqui (a senha, ou o
+    // link de redefinição, não bastam).
+    secondFactorAt: timestamp("second_factor_at", { withTimezone: true }),
   },
   (table) => [
     index("known_devices_user_id_idx").on(table.userId),

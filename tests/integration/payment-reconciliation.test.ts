@@ -109,7 +109,7 @@ describe("conciliação entre pagamentos e pedidos", () => {
       },
       { stuck: 0, failed: 0, halted: 0, overdueRemote: 0 },
       DEFAULT_THRESHOLDS,
-      { discrepancies: run.findings as Discrepancy[] },
+      { reconciliation: { discrepancies: run.findings as Discrepancy[] } },
     );
     assert.deepEqual(
       alerts.map((alert) => [alert.id, alert.level]),

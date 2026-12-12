@@ -162,6 +162,13 @@
       "when": 1797026483121,
       "tag": "0022_fearless_justice",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797098872289,
+      "tag": "0023_clammy_invaders",
+      "breakpoints": true
     }
   ]
 }

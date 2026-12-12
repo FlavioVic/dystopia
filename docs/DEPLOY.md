@@ -137,6 +137,17 @@ desligar a flag.
      - `CHAT_API_KEY` — chave da Groq (console.groq.com → API Keys, plano
        grátis sem cartão) para ligar o assistente. Sem ela, o botão não aparece.
        `CHAT_API_URL`/`CHAT_MODEL` trocam o provedor/modelo.
+       `ASSISTANT_DAILY_BUDGET` (padrão `200`) é o **teto do site**: quantas
+       mensagens o site inteiro manda ao provedor em 24 h, contadas no
+       Postgres. Ele é o que segura a conta do provedor quando o limite por
+       IP (20 a cada 10 min e `ASSISTANT_LIMIT_PER_DAY`, padrão 40 por dia)
+       não basta: muitos visitantes, ou um robô com muitos IPs. Passou do
+       teto, o assistente responde que volta mais tarde **sem chamar o
+       provedor**, e o painel mostra um alerta crítico, que vira e-mail
+       pelo cron (passo 4). Cada mensagem custa no máximo 5 chamadas ao
+       modelo, com até 1.200 tokens de saída cada: com chave paga, ajuste o
+       teto pelo preço do modelo. Visita de verdade batendo no teto: suba o
+       valor e faça Redeploy.
      - `SERVICE_ALERT_TO` — quem recebe o aviso de cada pedido de orçamento
        (gravado na mesma transação do pedido e entregue pela fila
        `notifications`).
@@ -228,8 +239,9 @@ commits não chega lá; se chegar (o workflow aparece como *disabled* em
 **Alerta por e-mail.** A mesma chamada confere os alertas do painel de
 orquestração (`src/lib/observability.ts`). Os **críticos** — saga parada
 depois do pagamento, compensação que falhou, passo remoto sem resposta,
-mensagem na DLQ, RabbitMQ ou banco de outbox fora — viram um e-mail para
-`OPS_ALERT_TO` (ou `SERVICE_ALERT_TO`), pela outbox, como os outros e-mails.
+mensagem na DLQ, RabbitMQ ou banco de outbox fora, assistente no teto do
+dia — viram um e-mail para `OPS_ALERT_TO` (ou `SERVICE_ALERT_TO`), pela
+outbox, como os outros e-mails.
 **No máximo um por tipo de alerta por dia** (dia de Brasília): a chave de
 deduplicação da notificação leva o tipo e o dia, então rodar de hora em
 hora, ou duas chamadas juntas, não repete. Enquanto o problema continuar, o

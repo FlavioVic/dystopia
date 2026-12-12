@@ -1,7 +1,7 @@
 /**
  * "Esqueci minha senha": o link só sai para conta que existe, vale uma vez e
  * por 30 minutos, o banco guarda só o hash, e trocar a senha derruba os
- * logins abertos.
+ * logins abertos e esquece os aparelhos conhecidos.
  */
 
 import assert from "node:assert/strict";
@@ -26,6 +26,7 @@ import {
   pruneExpiredPasswordResets,
   PASSWORD_RESET_TTL_SECONDS,
 } from "@/services/password-resets";
+import { findKnownDevice, rememberDevice } from "@/services/known-devices";
 import { createSession } from "@/services/sessions";
 import { closeDatabase, resetDatabase } from "../helpers/db";
 
@@ -139,6 +140,23 @@ describe("esqueci minha senha: a troca", () => {
     assert.equal((await db.select().from(sessions).where(eq(sessions.userId, userId))).length, 0);
     assert.equal(await resetPassword({ token, password: "outra-senha-456" }), null, "uso único");
     assert.equal(await isPasswordResetLinkValid(token), false);
+  });
+
+  it("a troca esquece os aparelhos conhecidos: o cookie roubado volta a ser desconhecido (só nesta conta)", async () => {
+    const userId = await register();
+    const otherId = await register("bia@exemplo.dev");
+    const stolen = await rememberDevice(db, { userId });
+    const other = await rememberDevice(db, { userId: otherId });
+    await createSession(db, { userId: otherId, mfaPending: false });
+    const token = await requestLink();
+
+    assert.equal(await resetPassword({ token: "inventado", password: "senha-nova-123" }), null);
+    assert.ok(await findKnownDevice(db, stolen.token), "link que não vale não mexe em nada");
+
+    assert.deepEqual(await resetPassword({ token, password: "senha-nova-123" }), { userId });
+    assert.equal(await findKnownDevice(db, stolen.token), null, "o aparelho de antes da troca não vale mais");
+    assert.ok(await findKnownDevice(db, other.token), "o aparelho de outra conta fica");
+    assert.equal((await db.select().from(sessions).where(eq(sessions.userId, otherId))).length, 1);
   });
 
   it("dois envios simultâneos do mesmo link: só um troca", async () => {

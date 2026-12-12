@@ -1,7 +1,7 @@
 /**
- * `POST /api/assistente` sem o Next: origem, limite por IP, validação, a
- * conversa e a tradução de erro em resposta. A rota só junta sessão, IP e
- * config — é assim que dá para testar tudo isto contra o banco real.
+ * `POST /api/assistente` sem o Next: origem, validação, limite por IP, teto do
+ * site, a conversa e a tradução de erro em resposta. A rota só junta sessão,
+ * IP e config — é assim que dá para testar tudo isto contra o banco real.
  */
 
 import { db } from "@/db";
@@ -12,6 +12,7 @@ import { limitFromEnv } from "@/lib/rate-limit-config";
 import { parseAssistantRequest } from "@/lib/validation/assistant";
 import { consumeRateLimit, type RateLimitRule } from "@/services/rate-limit";
 import { answer } from "./agent";
+import { consumeAssistantBudget } from "./budget";
 import { buildSystemPrompt } from "./prompt";
 import { AssistantBusyError, AssistantUnavailableError, type CompleteChat } from "./provider";
 import { ASSISTANT_TOOLS, type AssistantContext, categoryHints, runTool } from "./tools";
@@ -19,8 +20,25 @@ import { ASSISTANT_TOOLS, type AssistantContext, categoryHints, runTool } from "
 const log = createLogger("assistente");
 
 // Cada mensagem custa tokens da cota do provedor (que é da loja inteira):
-// limite por IP para uma pessoa só não esgotar o assistente de todo mundo.
-const MESSAGE_RULE: RateLimitRule = { limit: limitFromEnv("ASSISTANT_LIMIT_PER_10MIN", 20), windowSeconds: 10 * 60 };
+// limite por IP para uma pessoa só não esgotar o assistente de todo mundo. A
+// janela do dia fica bem abaixo do teto do site (`budget.ts`): um IP sozinho,
+// em rajadas, não desliga o assistente dos outros.
+export const ASSISTANT_LIMITS = {
+  burst: { limit: limitFromEnv("ASSISTANT_LIMIT_PER_10MIN", 20), windowSeconds: 10 * 60 },
+  ipDaily: { limit: limitFromEnv("ASSISTANT_LIMIT_PER_DAY", 40), windowSeconds: 24 * 60 * 60 },
+} satisfies Record<string, RateLimitRule>;
+
+/** "12 min" na janela curta, "9 h" na do dia ("540 min" não se lê). */
+function waitText(seconds: number): string {
+  const minutes = Math.ceil(seconds / 60);
+  return minutes > 90 ? `${Math.ceil(minutes / 60)} h` : `${minutes} min`;
+}
+
+/** Conta a mensagem em `key`; devolve quanto esperar se passou do limite, ou `null`. */
+async function refused(key: string, rule: RateLimitRule): Promise<string | null> {
+  const { allowed, retryAfterSeconds } = await consumeRateLimit(db, key, rule);
+  return allowed ? null : waitText(retryAfterSeconds);
+}
 
 /**
  * Só aceita chamada da própria página. Sem isto, outro site poderia fazer o
@@ -55,10 +73,23 @@ export async function handleAssistantMessage(input: {
   const parsed = parseAssistantRequest(input.body);
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
 
-  const limit = await consumeRateLimit(db, `assistant:ip:${input.context.ip}`, MESSAGE_RULE);
-  if (!limit.allowed) {
-    const minutes = Math.ceil(limit.retryAfterSeconds / 60);
-    return { status: 429, body: { error: `Limite de mensagens atingido. Nova tentativa em ${minutes} min.` } };
+  const { ip } = input.context;
+  const limit =
+    (await refused(`assistant:ip:${ip}`, ASSISTANT_LIMITS.burst)) ??
+    (await refused(`assistant:ip-day:${ip}`, ASSISTANT_LIMITS.ipDaily));
+  if (limit) return { status: 429, body: { error: `Limite de mensagens atingido. Nova tentativa em ${limit}.` } };
+
+  // Teto do site, depois do limite por IP (IP barrado não gasta o teto de
+  // todos). Estourou: o provedor não é chamado, e o painel acusa o alerta.
+  const budget = await consumeAssistantBudget();
+  if (!budget.allowed) {
+    log.warn("teto do assistente: mensagem recusada sem chamar o provedor");
+    return {
+      status: 503,
+      body: {
+        error: `O assistente atingiu o limite de conversas do dia e volta em cerca de ${waitText(budget.retryAfterSeconds)}. Enquanto isso, a busca da loja e o pedido de orçamento em Serviços seguem funcionando.`,
+      },
+    };
   }
 
   const [categories, coupons] = await Promise.all([categoryHints(), getActiveCoupons()]);

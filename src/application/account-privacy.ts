@@ -99,7 +99,7 @@ export async function exportAccountData(userId: string) {
     // Navegadores onde a conta entrou (limite de login): só as datas, pelo mesmo motivo.
     db.query.knownDevices.findMany({
       where: eq(knownDevices.userId, userId),
-      columns: { createdAt: true, lastUsedAt: true },
+      columns: { createdAt: true, lastUsedAt: true, secondFactorAt: true },
     }),
   ]);
 

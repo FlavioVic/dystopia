@@ -1,6 +1,6 @@
 /**
- * Limites das Server Actions que não são login/cadastro/orçamento/assistente
- * (esses têm a regra ao lado do código). Server Action é endpoint público:
+ * Limites das Server Actions que não são login/cadastro/orçamento/assistente/
+ * código do autenticador (esses têm a regra ao lado do código). Server Action é endpoint público:
  * sem limite, uma conta só faria pedido simulado em loop (zera o estoque e
  * gasta a cota de e-mail), testaria código de cupom à vontade ou criaria um
  * carrinho por chamada.
@@ -21,10 +21,7 @@ export const ACTION_LIMITS = {
   wishlist: { limit: limitFromEnv("WISHLIST_LIMIT_PER_10MIN", 60), windowSeconds: 10 * 60 },
   // Exclusão pede a senha de novo: sem limite, viraria força bruta por dentro da sessão.
   accountDelete: { limit: 5, windowSeconds: 60 * 60 },
-  // Código do autenticador (login, cadastro, códigos novos). Duas janelas: a
-  // curta segura a rajada, a diária é a que faz o chute levar anos.
-  mfa: { limit: limitFromEnv("MFA_LIMIT_PER_15MIN", 5), windowSeconds: 15 * 60 },
-  mfaDaily: { limit: limitFromEnv("MFA_LIMIT_PER_DAY", 20), windowSeconds: 24 * 60 * 60 },
+  // O código do autenticador tem regra própria, por origem: `application/mfa.ts`.
 } satisfies Record<string, RateLimitRule>;
 
 export type LimitedAction = keyof typeof ACTION_LIMITS;

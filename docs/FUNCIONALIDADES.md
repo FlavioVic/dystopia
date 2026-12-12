@@ -100,9 +100,12 @@ ferramentas, como uma tela faria.
 - **Dúvidas e suporte**: frete, pagamento, cupons ativos, conta e carrinho, a
   partir das mesmas constantes que o checkout usa.
 
-Proteções: limite de mensagens por IP, só chamada da própria página, histórico
-com teto de tamanho, link só para página do site, conversa guardada só na aba
-(`sessionStorage`). Limite do provedor estourado vira "tente de novo em N s".
+Proteções: limite de mensagens por IP (rajada e dia), teto diário do site
+inteiro (passou dele, o assistente avisa que volta mais tarde sem chamar o
+provedor, e o painel acusa um alerta crítico), só chamada da própria página,
+histórico com teto de tamanho, link só para página do site, conversa guardada
+só na aba (`sessionStorage`). Limite do provedor estourado vira "tente de novo
+em N s".
 
 # Painel admin
 

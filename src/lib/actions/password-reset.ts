@@ -68,7 +68,8 @@ export async function resetPasswordWithLink(
   if (!result) return { message: INVALID_LINK_MESSAGE };
 
   // Quem abriu o link provou ser dona do e-mail: este navegador passa a ser
-  // conhecido, e o login aqui não esbarra no bloqueio da conta (se houver ataque).
+  // conhecido (um aparelho novo — os de antes da troca foram esquecidos), e o
+  // login aqui não esbarra no bloqueio da conta (se houver ataque).
   await rememberThisDevice(result.userId);
   redirect("/entrar?senha=redefinida");
 }

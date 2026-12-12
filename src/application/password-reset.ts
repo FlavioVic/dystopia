@@ -8,8 +8,9 @@
  * - O link é uma credencial: o banco guarda só o hash, ele vale 30 minutos e
  *   uma vez só, e o e-mail sai sem ser gravado (`notifications/direct.ts`).
  * - Trocar a senha derruba todos os logins abertos (quem tinha a senha antiga
- *   sai) e invalida qualquer outro link. Não faz login sozinho: a pessoa entra
- *   pelo caminho normal, com o código do autenticador se tiver.
+ *   sai), esquece os aparelhos conhecidos (um cookie copiado não fica fora do
+ *   limite da conta) e invalida qualquer outro link. Não faz login sozinho: a
+ *   pessoa entra pelo caminho normal, com o código do autenticador se tiver.
  * - Limites: por IP (antes da resposta) e por e-mail (depois, em silêncio —
  *   segura quem quer lotar a caixa de alguém de e-mails).
  * - A conta demo não troca de senha: ela está publicada em /sobre.
@@ -20,6 +21,7 @@ import { db } from "@/db";
 import { limitFromEnv } from "@/lib/rate-limit-config";
 import { DEMO_ACCOUNT_EMAIL, SITE_URL } from "@/lib/site";
 import { findAccountByEmail, setPassword } from "@/services/accounts";
+import { forgetDevices } from "@/services/known-devices";
 import { sendEmailNow, type DirectEmail } from "@/services/notifications/direct";
 import { passwordResetEmail } from "@/services/notifications/templates";
 import {
@@ -103,8 +105,11 @@ export async function isPasswordResetLinkValid(token: string): Promise<boolean> 
 
 /**
  * Troca a senha pelo link. `null` se o link não vale (usado, vencido,
- * inventado). Tudo numa transação: gastar o link, trocar a senha e derrubar
- * os logins acontecem juntos ou não acontecem.
+ * inventado). Tudo numa transação: gastar o link, trocar a senha, derrubar
+ * os logins e esquecer os aparelhos acontecem juntos ou não acontecem.
+ *
+ * A conta demo nunca chega aqui (o link dela não é gerado): derrubar os
+ * logins dela tiraria todos os visitantes de uma vez.
  */
 export async function resetPassword(input: { token: string; password: string }): Promise<{ userId: string } | null> {
   return db.transaction(async (tx) => {
@@ -112,6 +117,7 @@ export async function resetPassword(input: { token: string; password: string }):
     if (!reset) return null;
     await setPassword(tx, reset.userId, input.password);
     await revokeAllSessions(tx, reset.userId);
+    await forgetDevices(tx, reset.userId);
     await revokePasswordResets(tx, reset.userId);
     return reset;
   });

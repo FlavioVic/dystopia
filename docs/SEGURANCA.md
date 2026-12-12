@@ -95,7 +95,7 @@ Mapa contra o OWASP Top 10 2025, para quem revisa:
 - **A08 — Integridade.** Upload de foto decidido pelos bytes, sem SVG, com
   teto de tamanho; chave do arquivo validada contra `..`.
 - **A09 — Log e alerta.** Log estruturado, alerta de outbox parada e de saga
-  travada no painel.
+  travada no painel (e, desde a quarta rodada, do teto do assistente).
 - **A10 — Condição excepcional.** Erro de regra vira mensagem; erro inesperado
   mostra só o digest. O limitador é um UPSERT atômico (sem corrida entre
   tentativas simultâneas).
@@ -115,6 +115,19 @@ Ficaram de fora de propósito, com o porquê:
   compra sem cadastro. O que ela publicaria foi fechado, e o orçamento pedido
   nela nasce sem dono (achado 12); endereço e pedido continuam visíveis para
   o próximo visitante, com aviso na tela.
+- **O teto do assistente pode ser esgotado de propósito.** Com 5 IPs (40
+  mensagens por dia cada) alguém desliga o assistente para todos até a janela
+  de 24 h virar. É a troca: a conta do provedor tem teto, e a disponibilidade
+  do assistente paga por isso. O alerta crítico avisa, e quem opera decide se
+  sobe o teto (visita de verdade) ou espera (abuso). O resto da loja não
+  depende dele.
+- **Código de recuperação conta por IP.** Num IP compartilhado com quem
+  ataca (CGNAT), o dono divide esse contador (10 a cada 15 min). É a mesma
+  troca do limite por IP do login.
+- **Cookie do aparelho do dono copiado.** Quem tiver o cookie `known_device`
+  de um navegador que já passou pelo código ganha o contador do código
+  daquele aparelho (20 por dia). Isso exige o navegador do dono, porque o
+  cookie é `httpOnly`. Redefinir a senha esquece o aparelho (achado 15).
 - **`style-src 'unsafe-inline'` na CSP.** Há atributo `style` no React, que
   nonce não cobre. Script, que é o que importa, só roda com nonce.
 - **Argumento das actions do painel sem checagem de tipo.** O TypeScript não
@@ -238,6 +251,66 @@ mudou desde novembro e o que as rodadas anteriores tomaram como certo.
 |---|-----------|--------|----------|
 | 12 | Média | **Orçamento feito na conta demo vazava para o próximo visitante.** O orçamento (nome, e-mail, telefone) ficava ligado a quem estava logado, inclusive à demo, cuja senha é pública; o download de dados (`/conta/dados`) da demo trazia todos. O risco aceito da conta compartilhada falava só de endereço e pedido. | O caso de uso (`application/service-requests.ts`, o mesmo para o formulário e o assistente) grava o orçamento sem dono quando a conta é a demo, e o download da demo não traz orçamentos — nem os gravados antes da correção. Teste em `tests/integration/account-privacy.test.ts`. |
 | 13 | Baixa | **A página `/portfolio` saía sem a CSP com nonce.** O matcher do `proxy.ts` excluía `portfolio` (a pasta de imagens em `public/`) sem a barra, e o prefixo pegava a página junto: ela recebia só o `frame-ancestors` do `next.config.ts`. Sem ponto de injeção hoje (o conteúdo é estático), mas sem a rede de proteção. | Pastas de `public/` no matcher vão com a barra (`images/`, `portfolio/`). Teste unitário do matcher em `tests/unit/csp.test.ts`, e o e2e de cabeçalhos confere `/portfolio` além da home. |
+
+## Quarta rodada — auditoria de dezembro de 2026
+
+Uma auditoria apontou três riscos em aberto: custo do assistente sem teto
+global, troca de senha que não tirava quem já estava dentro e MFA do admin
+trancável por quem tem só a senha. Os três foram conferidos no código antes da
+correção, e cada correção começou por um teste que falhava pelo motivo certo
+(integração contra o Postgres).
+
+| # | Gravidade | Achado | Correção |
+|---|-----------|--------|----------|
+| 14 | Média | **O assistente não tinha teto de custo para o site**, só o limite por IP (20 a cada 10 min). Muitos visitantes, ou um robô com muitos IPs, mandavam mensagens sem fim para o provedor do modelo, que cobra da conta da loja. Um IP sozinho, em rajadas, chegava a 2.880 mensagens por dia, e cada uma custa até 5 chamadas ao modelo. | **Teto do site** de 200 mensagens em 24 h (`ASSISTANT_DAILY_BUDGET`), contado no mesmo UPSERT atômico do limite por IP (`lib/assistant/budget.ts`), e uma janela diária por IP (`ASSISTANT_LIMIT_PER_DAY`, 40): um IP sozinho não esgota o teto dos outros, e mensagem barrada por IP não gasta o teto. Estourou: resposta amigável (503) **sem chamar o provedor**, e o alerta crítico `assistant-budget` aparece no painel e vira e-mail pelo cron (`lib/observability.ts`). Testes em `assistant-handler`, `ops-alerts`, `rate-limit` e `observability`. |
+| 15 | Baixa | **Redefinir a senha não esquecia os aparelhos conhecidos.** As sessões já caíam na mesma transação (decisão 19): essa parte do apontamento já estava resolvida. O cookie `known_device` copiado antes da troca, não. Ele não autentica, mas escolhe o contador do login: quem o tinha seguia chutando a senha **nova** no contador do aparelho (10 a cada 15 min, sem teto diário), fora do limite da conta (50 por dia). | `resetPassword` apaga os aparelhos da conta (`forgetDevices`) na mesma transação que troca a senha e derruba as sessões; o navegador de quem redefiniu ganha um aparelho novo. Teste em `password-reset`. |
+| 16 | Média | **Quem tinha só a senha do admin trancava o MFA dele por 24 h.** O limite do código (5 a cada 15 min, 20 por dia) era só por conta, contado antes de conferir, e valia também para o código de recuperação: bastavam 20 códigos errados, de qualquer IP, para o dono não entrar nem com o código certo nem com o de recuperação. As telas de segurança (códigos novos, celular novo) dividiam o mesmo contador. | Contador **por origem** (`application/mfa.ts`): navegador desconhecido segue no contador da conta; o navegador onde o dono já passou pelo código (`known_devices.second_factor_at`, migration 0023) tem contador próprio; o código de recuperação conta por IP e entra durante a trava. A tela diz qual caminho segue aberto. Testes em `mfa-limits` e `login`. |
+
+### Por que a trava do MFA por origem não reabre a força bruta
+
+O código tem 6 dígitos, e a tolerância de um passo para cada lado aceita 3
+códigos por tentativa: cada chute acerta com chance de 3 em 1 milhão.
+
+- **Quem não é o dono continua no teto de antes:** 20 chutes por dia,
+  somando todos os IPs e navegadores desconhecidos. São no máximo 6 em 100 mil
+  por dia, cerca de 2% num ano inteiro de ataque, e a senha trocada encerra o
+  ataque.
+- **O contador próprio só existe onde o código já foi acertado.** O
+  aparelho ganha a marca no login que passou pelo código, e nunca pela senha
+  nem pelo link de redefinição. Sem essa marca, quem tivesse a senha e o
+  e-mail ganharia um contador novo a cada redefinição (3 por hora), umas 36
+  vezes mais chutes por dia. Copiar o cookie do dono exige o navegador dele
+  (`httpOnly`), e mesmo assim são 20 por dia ali. A troca de senha esquece o
+  aparelho (achado 15).
+- **O código de recuperação não precisa do teto da conta.** São 10 códigos
+  de 80 bits: cada chute acerta com chance de 10 em 2^80 (cerca de 10^-23).
+  Nem 10^12 chutes chegam a 10^-11. Por isso ele conta por IP, só contra
+  automação. A classificação entre código e recuperação é a mesma do
+  verificador (`secondFactorKind`), então um código de 6 dígitos digitado
+  com hífen não escapa do limite: ele vira tentativa de recuperação e nunca
+  vale como código.
+
+**Alternativas descartadas.**
+
+- *Só por IP, ou por sessão de login:* quem ataca tem a senha, então troca
+  de IP e abre sessão pendente à vontade (o login certo devolve a vaga da
+  conta). O chute no código voltaria a não ter teto.
+- *Atraso crescente:* em serverless, segurar a resposta custa tempo de
+  função, e o atacante mantém a conta no atraso máximo. A negação de serviço
+  continuaria, só mais lenta.
+- *CAPTCHA:* mais um serviço externo e um script de terceiro na CSP, pelo
+  mesmo motivo da decisão 18.
+
+### Hardenings propostos (não aplicados, risco x ganho)
+
+- **Contar o teto do assistente em tokens**, lendo o `usage` de cada
+  resposta, em vez de mensagens. Seria mais exato, mas cada provedor devolve o
+  uso de um jeito, e o pior caso por mensagem já é limitado (5 chamadas, 1.200
+  tokens de saída cada, histórico com teto).
+- **Aviso a 80% do teto**, antes do crítico. Hoje o painel só acusa quando o
+  teto acaba.
+- **Troca de senha logado** (hoje só pelo link). Se vier, usa o mesmo caso de
+  uso: derruba as sessões e esquece os aparelhos.
 
 ## Como manter
 

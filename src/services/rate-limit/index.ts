@@ -45,6 +45,34 @@ export async function consumeRateLimit(executor: Executor, key: string, rule: Ra
   return { allowed, retryAfterSeconds: allowed ? 0 : Math.max(1, row.retry_after) };
 }
 
+export type RateLimitUsage = {
+  /** Tentativas contadas na janela aberta (as barradas também contam). */
+  hits: number;
+  /** Segundos até a janela vencer. */
+  resetsInSeconds: number;
+};
+
+/**
+ * Lê o contador sem gastar tentativa — para o painel e os alertas. `null`
+ * quando a chave não tem janela aberta (nunca usada, ou a janela venceu).
+ */
+export async function peekRateLimit(
+  executor: Executor,
+  key: string,
+  rule: RateLimitRule,
+): Promise<RateLimitUsage | null> {
+  const window = sql`make_interval(secs => ${rule.windowSeconds})`;
+  const result = await executor.execute<{ hits: number; resets_in: number }>(sql`
+    select
+      hits,
+      ceil(extract(epoch from (${rateLimits.windowStartedAt} + ${window} - now())))::int as resets_in
+    from ${rateLimits}
+    where ${rateLimits.key} = ${key} and ${rateLimits.windowStartedAt} > now() - ${window}
+  `);
+  const row = result.rows[0];
+  return row ? { hits: row.hits, resetsInSeconds: Math.max(1, row.resets_in) } : null;
+}
+
 /**
  * Devolve a vaga de uma tentativa que não deve contar (ex.: login certo,
  * quando o limite é de falhas). Contar antes e devolver depois — em vez de

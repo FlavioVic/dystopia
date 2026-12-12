@@ -160,9 +160,23 @@ delete from sessions;  -- todo mundo
   Depois: login com a senha → a loja manda para `/conta/seguranca` →
   cadastra o autenticador de novo.
 
+**Código do autenticador trancado** ("Muitas tentativas" na tela do código,
+num navegador onde o admin nunca entrou): alguém com a senha está errando o
+código de propósito. O navegador onde o admin já entrou com o código segue
+liberado, e um código de recuperação entra de qualquer um. Depois de entrar,
+troque a senha (seção 6): sem ela, quem ataca não chega mais à tela do código.
+
 ## 6. Conta do admin comprometida
 
-1. Derrube as sessões dele (seção 4).
+1. Derrube as sessões dele (seção 4) e esqueça os aparelhos conhecidos (um
+   cookie copiado escolheria o contador do aparelho para chutar a senha nova).
+   A troca pelo link de "esqueci minha senha" faz as duas coisas sozinha; pelo
+   banco:
+
+   ```sql
+   delete from known_devices where user_id = (select id from users where email = 'admin@dystopia.dev');
+   ```
+
 2. Senha nova (não há tela de troca de senha; vai pelo banco):
 
    ```bash
