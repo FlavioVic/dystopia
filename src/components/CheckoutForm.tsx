@@ -433,7 +433,7 @@ export function CheckoutForm({
   );
 }
 
-function Row({ label, value, accent }: { label: string; value: string; accent?: "deal" }) {
+function Row({ label, value, accent }: { label: string; value: string; accent?: "deal" | undefined }) {
   return (
     <div className="flex justify-between">
       <dt className="text-foreground-muted">{label}</dt>

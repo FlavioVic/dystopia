@@ -19,7 +19,7 @@ export function AuthForm({
   returnTo = null,
 }: {
   mode: "login" | "signup";
-  notice?: string;
+  notice?: string | undefined;
   returnTo?: string | null;
 }) {
   const action = mode === "signup" ? signup : login;

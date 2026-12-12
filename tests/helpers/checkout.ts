@@ -35,7 +35,7 @@ export async function startCheckout(
   options: {
     /** Cenário do provedor simulado (vira o token de teste correspondente). */
     simulate?: TestPaymentScenario;
-    useCoupon?: boolean;
+    useCoupon?: boolean | undefined;
     /** Simula uma saga que começou numa versão antiga da definição (em andamento num deploy). */
     definitionVersion?: number;
     /** Token do meio de pagamento (ex.: `pm_…` para o Stripe falso dos testes). */

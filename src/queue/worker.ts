@@ -161,7 +161,7 @@ export type DrainOptions = {
    * da Vercel, onde o dreno da página do pedido corre junto do dreno do
    * checkout.
    */
-  waitForScheduled?: boolean;
+  waitForScheduled?: boolean | undefined;
   /** Silêncio exigido antes de sair, no modo que espera. */
   quietMs?: number;
   /** Intervalo entre olhadas enquanto espera retry. */

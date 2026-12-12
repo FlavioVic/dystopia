@@ -7,7 +7,7 @@ import { isTechnicalPlate } from "@/lib/product-media";
 type GalleryImage = {
   url: string;
   altText: string | null;
-  credit?: { author: string; license: string; source: string };
+  credit?: { author: string; license: string; source: string } | undefined;
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");

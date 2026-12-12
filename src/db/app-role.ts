@@ -28,7 +28,7 @@ function quoteIdentifier(name: string): string {
  */
 export async function applyAppRole(
   client: ClientBase,
-  options: { password?: string; role?: string },
+  options: { password?: string | undefined; role?: string },
 ): Promise<{ created: boolean }> {
   const result = await ensureAppRole(client, options);
   await grantAppRole(client, options.role ?? APP_ROLE);
@@ -48,7 +48,7 @@ const FORBIDDEN_ATTRIBUTES = ["rolsuper", "rolcreatedb", "rolcreaterole", "rolre
  */
 export async function ensureAppRole(
   client: ClientBase,
-  options: { password?: string; role?: string },
+  options: { password?: string | undefined; role?: string },
 ): Promise<{ created: boolean }> {
   const name = options.role ?? APP_ROLE;
   const role = quoteIdentifier(name);

@@ -97,9 +97,9 @@ export const searchProducts = cache(async (query: string, page: Page) => {
  * pode comprar agora.
  */
 export async function findProductsForAssistant(filters: {
-  term?: string;
-  categorySlug?: string;
-  maxPriceCents?: number;
+  term?: string | undefined;
+  categorySlug?: string | undefined;
+  maxPriceCents?: number | undefined;
   limit: number;
 }) {
   const conditions = [activeProduct];

@@ -262,7 +262,7 @@ export const notifyCustomerStep = {
  * em `pending`, e o evento de cancelamento leva o código do motivo — é dele que
  * a página do cliente tira o "por quê".
  */
-export const cancelOrderOnCompensated: SagaDefinition<CheckoutSagaPayload>["onCompensated"] = async (
+export const cancelOrderOnCompensated: NonNullable<SagaDefinition<CheckoutSagaPayload>["onCompensated"]> = async (
   ctx,
   tx,
   failure,

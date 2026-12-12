@@ -467,8 +467,11 @@ a revisão foi feita: meça de novo antes de começar. Em ordem de retorno:
   `compensation.ts` (desfazer), `replies.ts` (respostas e prazos dos passos
   remotos), `store.ts` (leitura e escrita no banco) e `step-rules.ts` (regras
   puras). A regra "não conhece a definição concreta" vale para os cinco.
-- **P3 — `exactOptionalPropertyTypes: true`** (29 erros em 22 arquivos,
-  `TS2375`/`TS2379`): correção mecânica, PR de endurecimento isolado.
+- ~~**P3 — `exactOptionalPropertyTypes: true`**~~ — ligado. Os 43 erros eram
+  `prop?: T` recebendo `T | undefined`: onde passar `undefined` é o uso normal
+  (opções, props de campo), o tipo diz `?: T | undefined`; o resto ficou
+  estrito, e passar `undefined` por engano onde a chave ausente muda o
+  comportamento passa a não compilar.
 - **P4 — escala tipográfica.** O design system tem zero cor ad-hoc, mas ~90
   tamanhos de fonte arbitrários em pixel (`text-[11px]`, `text-[26px]`…);
   promover os recorrentes a tokens no `globals.css`. Cosmético.

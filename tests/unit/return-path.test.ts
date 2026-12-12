@@ -73,7 +73,7 @@ describe("destino de volta do login (?volta=)", () => {
 describe("página pedida, do proxy ao login do painel", () => {
   /** `NextResponse.next({ request: { headers } })` leva os headers do request em `x-middleware-request-*`. */
   const forwarded = (url: string, headers?: Record<string, string>) =>
-    proxy(new NextRequest(url, { headers })).headers.get(`x-middleware-request-${PATHNAME_HEADER}`);
+    proxy(new NextRequest(url, headers ? { headers } : {})).headers.get(`x-middleware-request-${PATHNAME_HEADER}`);
 
   it("o proxy repassa caminho e busca em x-pathname", () => {
     assert.equal(forwarded("https://loja.test/admin/pedidos?pagina=2&q=DYS"), "/admin/pedidos?pagina=2&q=DYS");

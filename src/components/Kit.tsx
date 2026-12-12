@@ -173,7 +173,7 @@ export const fieldLabelClass = "label text-foreground-muted";
  * Erro de campo. Texto vermelho pequeno não passa contraste sobre obsidian,
  * então o erro é dito em texto legível e o vermelho vira só a marca.
  */
-export function FieldError({ message, id }: { message?: string; id?: string }) {
+export function FieldError({ message, id }: { message?: string | undefined; id?: string | undefined }) {
   if (!message) return null;
   return (
     <p id={id} className="mt-1.5 flex items-center gap-2 text-xs text-foreground">
@@ -205,11 +205,11 @@ export function fieldA11y(id: string, error?: string, hasHint = false) {
 type FieldFrame = {
   id: string;
   label: ReactNode;
-  error?: string;
+  error?: string | undefined;
   /** Texto de apoio fixo embaixo do campo (formato, para que serve). */
   hint?: ReactNode;
-  className?: string;
-  controlClassName?: string;
+  className?: string | undefined;
+  controlClassName?: string | undefined;
 };
 
 function FieldShell({

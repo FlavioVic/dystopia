@@ -46,7 +46,7 @@ export type DeliveryOutcome = "sent" | "failed" | "already-sent" | "not-found";
 export async function deliverNotification(
   executor: Executor,
   notificationId: string,
-  options: { finalAttempt?: boolean; deps?: DeliveryDeps } = {},
+  options: { finalAttempt?: boolean; deps?: DeliveryDeps | undefined } = {},
 ): Promise<DeliveryOutcome> {
   const deps = options.deps ?? defaultDeps();
   const row = await executor.query.notifications.findFirst({ where: eq(notifications.id, notificationId) });

@@ -20,7 +20,7 @@ export type ErrorDetails = Record<string, unknown>;
 export class AppError extends Error {
   readonly code: string;
   readonly retryable: boolean;
-  readonly details?: ErrorDetails;
+  readonly details?: ErrorDetails | undefined;
 
   constructor(code: string, message: string, retryable: boolean, details?: ErrorDetails) {
     super(message);

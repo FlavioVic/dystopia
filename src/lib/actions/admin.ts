@@ -123,7 +123,7 @@ export async function createVariant(
     throw error;
   }
   refresh();
-  return { message: undefined };
+  return {};
 }
 
 export async function updateVariant(
@@ -143,7 +143,7 @@ export async function updateVariant(
     throw error;
   }
   refresh();
-  return { message: undefined };
+  return {};
 }
 
 export async function removeVariant(variantId: string): Promise<SimpleResult> {

@@ -72,7 +72,7 @@ export async function attemptLogin(input: {
   password: string;
   ip: string;
   /** Cookie `known_device` deste navegador, se houver. */
-  deviceToken?: string;
+  deviceToken?: string | undefined;
 }): Promise<LoginResult> {
   const byIp = await consumeRateLimit(db, `login:ip:${input.ip}`, LOGIN_LIMITS.ip);
   if (!byIp.allowed) return { status: "limited", scope: "ip", retryAfterSeconds: byIp.retryAfterSeconds };
