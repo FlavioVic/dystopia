@@ -1,0 +1,96 @@
+# Backup semanal dos dois bancos de produção (loja e pagamentos), cifrado.
+#
+# O Neon Free volta no tempo só 6 horas (docs/RECUPERACAO.md). Toda semana
+# este workflow tira um `pg_dump` de cada banco e guarda como artefato do
+# GitHub por 5 semanas. O repositório é público, e artefato de repositório
+# público qualquer pessoa logada baixa: por isso o dump sai do pg_dump direto
+# para o `age` (cifrado com a chave PÚBLICA do dono) e nunca toca o disco em
+# claro. A chave privada fica só com o dono — nem o GitHub abre o backup.
+#
+# Sem os secrets ou a chave pública, o job avisa e sai verde.
+# Configurar e ensaiar a restauração: docs/RECUPERACAO.md › Backup semanal.
+
+name: Backup
+
+on:
+  schedule:
+    # Segunda, 03:41 em Brasília (06:41 UTC): fora da virada da hora, quando o
+    # GitHub mais atrasa execução agendada.
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: pg_dump cifrado dos dois bancos
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # As strings do dono moram no Environment `producao` (docs/DEPLOY.md › 5),
+    # que só a `main` lê. Com aprovação manual ligada lá, o backup também
+    # espera o clique.
+    environment: producao
+    env:
+      NEON_OWNER_URL: ${{ secrets.NEON_OWNER_URL }}
+      NEON_OWNER_PAYMENTS_URL: ${{ secrets.NEON_OWNER_PAYMENTS_URL }}
+      # Chave PÚBLICA do age (`age1…`): variável, não secret — não abre nada.
+      AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+    steps:
+      - name: Configuração
+        id: config
+        run: |
+          faltam=()
+          for name in NEON_OWNER_URL NEON_OWNER_PAYMENTS_URL AGE_RECIPIENT; do
+            if [ -z "${!name}" ]; then faltam+=("$name"); fi
+          done
+          if [ ${#faltam[@]} -gt 0 ]; then
+            echo "::warning::Backup não feito: falta ${faltam[*]} (ver docs/RECUPERACAO.md › Backup semanal)."
+            echo "pronto=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! [[ "$AGE_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]; then
+            echo "::error::BACKUP_AGE_RECIPIENT não parece uma chave pública do age (age1…)."
+            exit 1
+          fi
+          echo "pronto=true" >> "$GITHUB_OUTPUT"
+
+      - name: Instalar o age
+        if: steps.config.outputs.pronto == 'true'
+        run: sudo apt-get install -y --no-install-recommends age
+
+      - name: pg_dump → age
+        if: steps.config.outputs.pronto == 'true'
+        run: |
+          set -o pipefail
+          mkdir backup
+          # pg_dump 18 (a versão do Neon), da imagem oficial. A URL entra no
+          # container por variável (-e NOME, sem valor na linha de comando), e
+          # o certificado das autoridades vem do runner: com
+          # sslmode=verify-full, o libpq confere o certificado do Neon.
+          dump() {
+            docker run --rm -e PGURL -e PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt \
+              -v /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro \
+              postgres:18-alpine sh -c 'pg_dump --format=custom "$PGURL"'
+          }
+          PGURL="$NEON_OWNER_URL" dump | age --recipient "$AGE_RECIPIENT" --output backup/loja.dump.age
+          PGURL="$NEON_OWNER_PAYMENTS_URL" dump | age --recipient "$AGE_RECIPIENT" --output backup/pagamentos.dump.age
+          ls -l backup
+          for file in backup/*.age; do
+            if [ "$(stat -c %s "$file")" -lt 1024 ]; then
+              echo "::error::$file ficou pequeno demais para ser um dump."
+              exit 1
+            fi
+          done
+
+      - uses: actions/upload-artifact@v7
+        if: steps.config.outputs.pronto == 'true'
+        with:
+          name: backup-${{ github.run_id }}
+          path: backup/
+          retention-days: 35
+          if-no-files-found: error

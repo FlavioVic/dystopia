@@ -18,5 +18,7 @@ arquitetura? Diga a alternativa que ficou de fora e por quê. -->
 
 ## Produção
 
-<!-- Migration nova? Rode `npm run db:migrate` ANTES do merge. Variável nova
-na Vercel? Ordem dos passos? Se não há nada, escreva "nada". -->
+<!-- Migration nova? O portão de deploy aplica depois da CI verde na main e
+antes da Vercel (docs/DEPLOY.md › 5): ela precisa ser compatível com o código
+que ainda está no ar. Variável nova na Vercel? Ordem dos passos? Se não há
+nada, escreva "nada". -->

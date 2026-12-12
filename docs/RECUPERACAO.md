@@ -21,7 +21,7 @@ export PAYMENTS_DATABASE_URL="$(neon connection-string --project-id calm-snow-13
 | | Valor | De onde vem |
 |---|---|---|
 | Volta no tempo do banco | **6 horas** | `history_retention_seconds = 21600` do projeto Neon (Free) |
-| Backup além disso | só o que você tirar com `pg_dump` | nenhum serviço pago de backup |
+| Backup além disso | **semanal**, cifrado, guardado 5 semanas (seção 7), mais o que você tirar com `pg_dump` | nenhum serviço pago de backup |
 | Fila | não guarda nada que o banco não tenha | outbox no Postgres é a fonte da verdade |
 | Deploy anterior | qualquer um da lista da Vercel | rollback instantâneo |
 
@@ -42,7 +42,10 @@ pg_dump "$PAYMENTS_DATABASE_URL" -Fc -f "backup-pagamentos-$(date +%F-%H%M).dump
 1. Vercel → projeto → *Deployments* → o último que funcionava → **Instant
    Rollback** (ou `vercel rollback` na pasta do projeto).
 2. Reverta o merge na `main` (`git revert -m 1 <merge>` + PR) — senão o
-   próximo push publica o problema de novo.
+   próximo deploy publica o problema de novo. O revert passa pelo portão de
+   deploy como qualquer merge (CI verde, migrations, Deploy Hook:
+   [`DEPLOY.md`](DEPLOY.md) › 5), então leva o tempo da CI; o rollback do
+   passo 1 é o que segura o site enquanto isso.
 
 Migration não volta com o rollback. Por isso migration aqui é sempre
 **aditiva** (coluna/tabela nova, nunca renomear ou apagar no mesmo deploy):
@@ -89,8 +92,8 @@ Daí, duas saídas:
   Depois: `npm run reconcile` (com as URLs do dono, do topo) para as sagas
   que estavam no meio voltarem a andar, e confira `/admin/orquestracao`.
 
-Mais de 6 horas: só com o último `pg_dump` (`pg_restore` num branch novo e
-copie o que precisar).
+Mais de 6 horas: só com o último backup (seção 7) ou `pg_dump` seu —
+`pg_restore` num branch novo e copie o que precisar.
 
 ## 3. Fila: mensagens perdidas ou CloudAMQP fora/apagado
 
@@ -115,7 +118,8 @@ Variables*, Production), **Redeploy**, e só então invalidar o antigo.
 | Segredo | Como trocar | Efeito colateral |
 |---|---|---|
 | `DATABASE_URL` e `PAYMENTS_DATABASE_URL` (o mesmo usuário `dystopia_app` nos dois bancos) | `APP_DB_PASSWORD="$(openssl rand -hex 24)" npm run db:app-role` (troca a senha do papel) e monte as **duas** URLs novas — grave as duas antes do Redeploy | com uma só trocada, o banco da outra recusa a senha: o painel mostra o alerta da outbox sem resposta |
-| Senha do dono (`neondb_owner`) | Neon Console → *Roles* → *Reset password* | só scripts de operação usam |
+| Senha do dono (`neondb_owner`) | Neon Console → *Roles* → *Reset password*, e as duas strings novas nos secrets `NEON_OWNER_URL` e `NEON_OWNER_PAYMENTS_URL` do Environment `producao` (GitHub) | sem atualizar o GitHub, o próximo deploy falha na migration e a produção fica no anterior |
+| `VERCEL_DEPLOY_HOOK_URL` (dispara deploy da `main`) | Vercel → *Settings → Git → Deploy Hooks* → apagar o hook e criar outro; URL nova no secret do Environment `producao` | quem tinha a URL só conseguia publicar de novo a própria `main`; com o hook apagado e o secret velho, o deploy falha dizendo isso |
 | `MFA_ENCRYPTION_KEY` | chave nova + **refazer o MFA do admin** (seção 5, sem celular) | o autenticador cadastrado para de abrir; o admin cadastra de novo |
 | `CRON_SECRET` | `openssl rand -base64 32`, na Vercel **e** no secret `CRON_SECRET` do GitHub | com só um trocado, o agendador do GitHub falha com 401 (o cron diário da Vercel segue) |
 | `RABBITMQ_URL` | instância nova no CloudAMQP (seção 3) — o plano grátis leva 5 minutos e não tem o que migrar | nenhum |
@@ -173,6 +177,63 @@ delete from sessions;  -- todo mundo
 4. Olhe o que mudou: pedidos (`/admin/pedidos`), produtos, cupons. Se algo
    foi estragado há menos de 6 horas, seção 2.
 
+## 7. Backup semanal
+
+O workflow `.github/workflows/backup.yml` tira, toda segunda às 03:41
+(Brasília), um `pg_dump` de cada banco (loja e pagamentos) com o cliente do
+Postgres 18 e guarda como artefato do GitHub por **35 dias**. O repositório é
+público, e qualquer pessoa logada baixa artefato de repositório público: o
+dump vai do `pg_dump` direto para o [`age`](https://age-encryption.org),
+cifrado com a sua chave **pública**, e nunca existe em claro no runner. Só a
+sua chave privada abre. Custo: acordar o banco uma vez por semana (~0,1 CU-h
+por mês no Neon).
+
+**Configurar, uma vez:**
+
+```bash
+age-keygen -o ~/dystopia-backup.key     # imprime "Public key: age1…"
+```
+
+1. Guarde o **arquivo** `~/dystopia-backup.key` no gerenciador de senhas (é
+   a chave privada; perdeu, os backups viram lixo). Nunca no repositório nem
+   no GitHub.
+2. GitHub → *Settings → Secrets and variables → Actions → Variables* →
+   `BACKUP_AGE_RECIPIENT` = a chave pública `age1…` (variável, não secret: ela
+   só cifra).
+3. As strings do dono vêm do Environment `producao` (`NEON_OWNER_URL` e
+   `NEON_OWNER_PAYMENTS_URL`, ver [`DEPLOY.md`](DEPLOY.md) › 5). Se você
+   ligou aprovação manual lá, o backup também espera o clique.
+4. Rode uma vez na mão (*Actions → Backup → Run workflow*) e faça o ensaio
+   abaixo. Sem a variável ou os secrets, o job avisa e sai verde.
+
+**Restaurar (e ensaiar):** baixe o artefato (*Actions → Backup* → a execução
+→ *Artifacts*, ou `gh run download <id> -n backup-<id>`) e decifre:
+
+```bash
+age -d -i ~/dystopia-backup.key loja.dump.age > loja.dump
+age -d -i ~/dystopia-backup.key pagamentos.dump.age > pagamentos.dump
+```
+
+Ensaio sem tocar em produção, num Postgres 18 descartável (o `pg_restore`
+tem que ser da mesma versão do dump ou mais nova; o do container é):
+
+```bash
+docker run -d --name ensaio -e POSTGRES_PASSWORD=ensaio postgres:18-alpine
+sleep 5
+docker exec ensaio createdb -U postgres loja
+docker exec ensaio createdb -U postgres pagamentos
+# --no-owner/--no-acl: os papéis do Neon (neondb_owner, dystopia_app) não existem aqui
+docker exec -i ensaio pg_restore -U postgres -d loja --no-owner --no-acl < loja.dump
+docker exec -i ensaio pg_restore -U postgres -d pagamentos --no-owner --no-acl < pagamentos.dump
+docker exec ensaio psql -U postgres -d loja -c "select count(*) from orders"
+docker exec ensaio psql -U postgres -d pagamentos -c "select count(*) from payments"
+docker rm -f ensaio && rm loja.dump pagamentos.dump
+```
+
+As contagens batem com o painel (`/admin/pedidos`)? O backup serve. Para
+voltar de verdade, restaure num **branch novo** do Neon (seção 2), não em
+cima da produção, e copie de lá o que faltar.
+
 ## Ensaio
 
 Um plano que nunca rodou é palpite. O que já é exercitado sempre:
@@ -183,4 +244,6 @@ Um plano que nunca rodou é palpite. O que já é exercitado sempre:
   e os testes de DLQ em `queue.test.ts`.
 
 Para ensaiar a volta no tempo sem risco: crie um branch, apague algo nele e
-recupere com a seção 2 apontando para o branch em vez de `production`.
+recupere com a seção 2 apontando para o branch em vez de `production`. O
+backup semanal tem o ensaio dele na seção 7 — vale repetir quando trocar de
+máquina ou de chave.
