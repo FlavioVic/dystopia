@@ -132,7 +132,7 @@ fora.
 | `/admin/produtos/novo` · `/admin/produtos/[id]` | Criar e editar produto, com variantes (tamanho/cor, SKU, preço e estoque próprios) e **galeria de até 10 fotos**: enviar (JPEG, PNG, WebP ou AVIF, até 3 MB), escolher a principal, ordenar, descrever e remover |
 | `/admin/cupons` · `/admin/cupons/novo` · `/admin/cupons/[id]` | Cupons: percentual ou valor fixo, pedido mínimo, limite de usos e validade |
 | `/admin/orcamentos` | Pedidos de orçamento dos serviços (protocolo, contato, detalhes) e o andamento de cada um: novo, em contato, fechado, arquivado |
-| `/admin/orquestracao` | Sagas (checkout parado: **Retomar** ou **Estornar e cancelar**), filas do RabbitMQ, outbox, DLQ (com reprocessamento), notificações, reconciliação e a última **conciliação entre pagamentos e pedidos** (cada divergência também é alerta crítico no topo do painel) |
+| `/admin/orquestracao` | Sagas (checkout parado: **Retomar** ou **Estornar e cancelar**; compensação que travou: **Desfazer de novo**), filas do RabbitMQ, outbox, DLQ (com reprocessamento), notificações, reconciliação e a última **conciliação entre pagamentos e pedidos** (cada divergência também é alerta crítico no topo do painel) |
 
 # Modelagem do banco
 

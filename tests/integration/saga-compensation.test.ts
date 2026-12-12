@@ -9,8 +9,8 @@ import assert from "node:assert/strict";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { orders, products, sagaSteps } from "@/db/schema";
-import { runSagaInline } from "@/saga/runner";
+import { orders, products, sagas, sagaSteps } from "@/db/schema";
+import { retryFailedCompensation, runSagaInline } from "@/saga/runner";
 import { listOrderEvents } from "@/services/orders";
 import { paymentsDb } from "@/services/payments/db";
 import { payments } from "@/services/payments/schema";
@@ -186,5 +186,60 @@ describe("compensação — motivo do cancelamento", () => {
       ["placed", {}],
       ["cancelled", { reason: "payment_declined" }],
     ]);
+  });
+});
+
+describe("compensação que falhou de vez — Desfazer de novo", () => {
+  it("depois de corrigida a causa, a saga volta a desfazer do zero e termina desfeita, com o motivo de antes", async () => {
+    const { fixture, checkout } = await declinedCheckout();
+    // A devolução do estoque falha nas três tentativas: a saga para em `failed`.
+    await failStockWrites({ release: 3 });
+    const failed = await settleSaga(checkout.sagaId, { timeoutMs: 30_000 });
+    assert.equal(failed.status, "failed");
+    assert.equal(await stockOf(fixture.product.id), 4, "o estoque não voltou");
+    assert.equal(await orderStatus(checkout.orderId), "pending");
+
+    await clearStockFaults(); // alguém corrigiu a causa
+    assert.deepEqual(await retryFailedCompensation(checkout.sagaId), { resumed: true });
+    const reopened = await db.query.sagas.findFirst({ where: eq(sagas.id, checkout.sagaId) });
+    assert.equal(reopened?.status, "compensating");
+    assert.equal(reopened?.finishedAt, null);
+    assert.equal((await stepRow(checkout.sagaId, "reserve-stock"))?.compensationAttempts, 0, "tentativas do zero");
+
+    const saga = await settleSaga(checkout.sagaId);
+    assert.equal(saga.status, "compensated");
+    assert.equal(saga.failureCode, failed.failureCode, "o motivo é o da recusa, não o da falha técnica");
+    assert.equal(await stockOf(fixture.product.id), 5, "estoque devolvido");
+    assert.equal(await orderStatus(checkout.orderId), "cancelled");
+    assert.deepEqual(await retryFailedCompensation(checkout.sagaId), { resumed: false }, "não está mais `failed`");
+  });
+
+  it("clique duplo retoma uma vez só; saga `failed` sem nada aplicado não volta", async () => {
+    const { checkout } = await declinedCheckout();
+    await db
+      .update(sagaSteps)
+      .set({ compensationAttempts: 3 })
+      .where(and(eq(sagaSteps.sagaId, checkout.sagaId), eq(sagaSteps.name, "reserve-stock")));
+    assert.equal((await settleSaga(checkout.sagaId)).status, "failed");
+
+    const results = await Promise.all([
+      retryFailedCompensation(checkout.sagaId),
+      retryFailedCompensation(checkout.sagaId),
+    ]);
+    assert.deepEqual(results.map((result) => result.resumed).sort(), [false, true]);
+
+    // Falhou antes de aplicar qualquer passo (definição desconhecida): tentar de novo daria no mesmo.
+    const [unknown] = await db
+      .insert(sagas)
+      .values({
+        type: "nao-existe",
+        definitionVersion: 1,
+        correlationId: "DYS-2026-999999",
+        payload: {},
+        status: "failed",
+      })
+      .returning({ id: sagas.id });
+    assert.deepEqual(await retryFailedCompensation(unknown.id), { resumed: false });
+    assert.equal((await db.query.sagas.findFirst({ where: eq(sagas.id, unknown.id) }))?.status, "failed");
   });
 });

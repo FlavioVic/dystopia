@@ -84,8 +84,11 @@ describe("máquina de estados", () => {
       assert.match(manualStatusLock("pending", saga) ?? "", /andamento/, `saga ${saga}`);
       assert.match(manualStatusLock("paid", saga) ?? "", /andamento/, `saga ${saga} com pedido pago`);
     }
-    for (const saga of ["halted", "failed"]) {
-      assert.match(manualStatusLock("pending", saga) ?? "", /Retome/, `saga ${saga} com pedido pendente`);
+    for (const [saga, action] of [
+      ["halted", /Retome/],
+      ["failed", /Desfazer de novo/],
+    ] as const) {
+      assert.match(manualStatusLock("pending", saga) ?? "", action, `saga ${saga} com pedido pendente`);
       assert.equal(manualStatusLock("paid", saga), null, "pedido já confirmado: a saga não mexe mais no status");
     }
     for (const saga of ["completed", "compensated", null]) {
