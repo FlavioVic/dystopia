@@ -106,18 +106,38 @@ describe("alertas da operação", () => {
     assert.match(alert.detail, /Nada é estornado/);
   });
 
-  it("teto do assistente esgotado é crítico (alguém decide: visita de verdade ou abuso); abaixo dele, nada", () => {
+  it("teto do assistente esgotado é crítico (alguém decide: visita de verdade ou abuso); abaixo de 80%, nada", () => {
     const usage = (used: number) => ({ used, limit: 200, resetsInSeconds: 5 * 60 * 60 });
-    assert.deepEqual(computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { assistant: usage(199) }), []);
+    assert.deepEqual(computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { assistant: usage(159) }), []);
     assert.deepEqual(computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { assistant: null }), []);
 
-    const [alert] = computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { assistant: usage(200) });
+    const alerts = computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { assistant: usage(200) });
+    assert.equal(alerts.length, 1, "no teto, só o crítico (o aviso de perto do teto sai)");
+    const [alert] = alerts;
     assert.equal(alert.id, "assistant-budget");
     assert.equal(alert.level, "critical");
     assert.match(alert.title, /200 mensagens/);
     assert.match(alert.detail, /sem chamar o provedor/);
     assert.match(alert.detail, /5 h/, "diz quando o teto vira");
     assert.match(alert.detail, /ASSISTANT_DAILY_BUDGET/);
+  });
+
+  it("a partir de 80% do teto do assistente, aviso no painel (sem e-mail), com o que resta e quando vira", () => {
+    const usage = (used: number) => ({ used, limit: 200, resetsInSeconds: 3 * 60 * 60 });
+    for (const used of [160, 199]) {
+      const [alert] = computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { assistant: usage(used) });
+      assert.equal(alert.id, "assistant-budget-near");
+      assert.equal(alert.level, "warning");
+      assert.equal(criticalAlerts([alert]).length, 0, "aviso não vai por e-mail");
+      assert.match(alert.title, new RegExp(`${used} de 200 mensagens`));
+      assert.match(alert.detail, /3 h/);
+      assert.match(alert.detail, /ASSISTANT_DAILY_BUDGET/);
+    }
+    const [last] = computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { assistant: usage(199) });
+    assert.match(last.detail, /^1 mensagem resta/);
+    // Teto pequeno: 80% de 3 arredonda para cima (3), então avisa só no teto.
+    const tiny = { used: 2, limit: 3, resetsInSeconds: 60 };
+    assert.deepEqual(computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { assistant: tiny }), []);
   });
 
   it("e-mail só para o crítico, e o dia do alerta é o de Brasília", () => {
