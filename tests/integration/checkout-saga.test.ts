@@ -19,7 +19,8 @@ import { cartItems, coupons, notifications, orders, outbox, products, sagas } fr
 import { paymentsDb } from "@/services/payments/db";
 import { payments } from "@/services/payments/schema";
 import { queueDepths } from "@/queue/broker";
-import { advanceSaga, getSagaWithSteps } from "@/saga/orchestrator";
+import { advanceSaga } from "@/saga/orchestrator";
+import { getSagaWithSteps } from "@/saga/store";
 import { listOrderEvents } from "@/services/orders";
 import { resumeHaltedSaga, runSagaInline } from "@/saga/runner";
 import { PAYMENT_AUTHORIZE, PAYMENTS_QUEUE } from "@/services/payments/contract";

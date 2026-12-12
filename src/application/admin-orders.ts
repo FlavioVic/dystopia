@@ -28,7 +28,7 @@ import {
 } from "@/lib/order-status";
 import { CHECKOUT_SAGA_TYPE } from "@/saga/definitions/checkout";
 import { REFUND_SAGA_TYPE } from "@/saga/definitions/refund";
-import { getSagaByCorrelationId } from "@/saga/orchestrator";
+import { getSagaByCorrelationId } from "@/saga/store";
 import { lockOrderStatus, transitionOrder } from "@/services/orders";
 import { PermanentError } from "@/shared/errors";
 
