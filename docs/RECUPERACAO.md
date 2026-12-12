@@ -255,7 +255,10 @@ Um plano que nunca rodou é palpite. O que já é exercitado sempre:
 - **sessão revogada não entra**, **MFA**, **usuário do app sem DDL**:
   `tests/integration/sessions.test.ts`, `mfa.test.ts`, `db-app-role.test.ts`;
 - **fila perdida não perde pedido**: `tests/integration/reconcile.test.ts`
-  e os testes de DLQ em `queue.test.ts`.
+  e os testes de DLQ em `queue.test.ts`;
+- **worker morto no meio não duplica nem perde nada**:
+  `tests/integration/chaos-worker.test.ts` (SIGKILL no processo de verdade,
+  avanços duplicados, dois workers ao mesmo tempo).
 
 Para ensaiar a volta no tempo sem risco: crie um branch, apague algo nele e
 recupere com a seção 2 apontando para o branch em vez de `production`. O
