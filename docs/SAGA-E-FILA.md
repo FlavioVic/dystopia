@@ -130,9 +130,10 @@ saga ◀──── saga.reply ──────── fila saga ◀─relay�
   cobrança fica `pending`, o comando vai para a DLQ sem resposta e quem
   decide é a consulta de status: desfazer ali poderia deixar um cliente
   cobrado sem pedido (invariante 6b).
-- **Estorno também é comando** (só na v1, em que a cobrança era
-  compensável): a compensação espera a resposta do estorno antes de desfazer o
-  passo anterior. Na v2 a cobrança é o pivô e a saga nunca a desfaz.
+- **Estorno também é comando**: na v1 (cobrança compensável) a compensação
+  espera a resposta do estorno antes de desfazer o passo anterior. Na v2 a
+  cobrança é o pivô e o checkout nunca a desfaz — quem estorna é a saga de
+  estorno, pedida pelo painel (ver [Estorno pelo painel](#estorno-pelo-painel-saga-refund)).
 - **Prazo e consulta de status**: o comando nasce com prazo (2 min no
   pagamento, em `saga_steps.deadline_at`). Vencido, a reconciliação manda
   `payments.status` — uma consulta que nunca cobra; se a cobrança ficou
@@ -167,6 +168,87 @@ saga ◀──── saga.reply ──────── fila saga ◀─relay�
 O preço: o pedido deixou de fechar dentro do request — a página mostra
 "processando" por ~1–2 s.
 
+## Estorno pelo painel (saga `refund`)
+
+Depois do pivô, o checkout nunca devolve o dinheiro sozinho. Quem decide
+estornar é uma pessoa, no painel — e o estorno é de verdade: o botão
+**Estornar** (pedido pago, em preparo, enviado ou entregue) e **Estornar e
+cancelar** (checkout parado em `halted` depois da cobrança) chamam o caso de
+uso `application/refunds.ts`, que começa a saga `refund` v1
+(`saga/definitions/refund.ts`):
+
+| # | Passo | Serviço | Papel |
+|---|---|---|---|
+| 1 | `refund-payment` | `services/payments` — por mensagem (`payments.refund`, `requireCharge`) | retentável (remoto) |
+| 2 | `restock` | `services/inventory` | retentável — pulado se a mercadoria saiu da loja |
+| 3 | `release-coupon` | `services/coupons` | retentável — idem, ou sem cupom |
+| 4 | `settle-order` | `services/orders` | retentável — `refunded`; nunca confirmado, `cancelled` (motivo `refunded`) |
+| 5 | `notify-refund` | `services/notifications` | retentável — e-mail "Pedido … estornado" |
+
+- **Tudo retentável, sem pivô**: a decisão sem volta foi o clique. A saga só
+  anda para frente; o que não anda (provedor recusou, pagamentos sem cobrança
+  aprovada — `nothing_to_refund`, tentativas esgotadas) para em `halted`, com
+  alerta crítico e **Retomar**. Um pivô que falhasse terminaria `compensated`
+  em silêncio, com o cliente ainda cobrado.
+- **O dinheiro vem primeiro**: estoque, cupom e status só mudam depois que
+  pagamentos confirmou o estorno (`{ refunded: false }` — de um processo de
+  pagamentos anterior ao `requireCharge` — também para a saga). Resposta
+  perdida: a consulta de status (`refunded` conclui; ainda `paid` reenvia,
+  com a mesma chave `order:<n>:payment:refund` no Stripe).
+- **O que volta é decidido no pedido do estorno**: pedido pago ou em preparo
+  devolve estoque e cupom; enviado ou entregue, não (a mercadoria está com o
+  cliente). Pedido cancelado ou reembolsado à mão antes do estorno existir
+  também pode ser estornado — o dinheiro pode não ter voltado.
+- **Estornar e cancelar** encerra a saga do checkout parada (`halted` →
+  `compensated`, código `refunded`) na mesma transação que começa o estorno,
+  com a mesma condição da retomada: entre **Retomar** e **Estornar** clicados
+  juntos, só um vale.
+- **Um estorno por pedido**: o caso de uso trava a linha do pedido, devolve o
+  estorno que já existe em vez de criar outro, e um índice único parcial
+  (`sagas.correlation_id` onde `type = 'refund'`) segura o resto. Clique duplo
+  e dois admins ao mesmo tempo dão uma saga e um estorno.
+- **O painel não finge mais**: pedido pago não vira reembolsado nem cancelado
+  pelo select de status (`manualTransitionBlock`); a tela explica e aponta o
+  botão. Com o estorno em andamento ou parado, o status do pedido é dele.
+
+## Conciliação entre pagamentos e pedidos
+
+O que a saga não vê: dinheiro no lugar errado por um caminho que não passou
+por ela (o painel antigo, um bug, uma intervenção à mão). A conciliação
+compara os dois lados e cada divergência vira **alerta crítico**:
+
+| Divergência | Quando |
+|---|---|
+| Cobrança aprovada sem pedido válido | `paid`/`authorized` com o pedido cancelado, reembolsado, inexistente, ou o checkout em `failed`/`compensated` |
+| Pedido pago sem cobrança aprovada | pedido pago, em preparo, enviado ou entregue sem cobrança aprovada |
+| Cobrança sem resultado | `pending` (inclusive `outcome_unknown`) há mais de 30 min |
+
+A loja não lê o banco de pagamentos — nem para conferir. Então pergunta pelo
+contrato:
+
+```
+loja ── payments.ledger { since, after, limit } ──▶ processo de pagamentos
+loja ◀── reconciliation.ledger { entries, next } ── (fila saga, uma página por vez)
+```
+
+- `application/payment-reconciliation.ts` abre a conciliação
+  (`payment_reconciliations`, uma em andamento por vez — índice único
+  parcial) e pede a primeira página; cada resposta grava a página na foto
+  (`payment_ledger_entries`) e pede a próxima. Na última, compara com os
+  pedidos e as sagas em SQL de conjunto, grava as divergências na conciliação
+  e apaga a foto. A regra é pura (`lib/payment-reconciliation.ts`).
+- **Barata**: no máximo uma por hora (quem chamar antes ouve "recente"),
+  páginas de 500, janela de 90 dias. Roda no worker de pé (olha a cada 5 min),
+  no cron da fila e ao abrir `/admin/orquestracao` (worker embutido).
+- **Sem falso alarme**: o que mudou depois da foto (1 min de folga), checkout
+  ainda decidindo e estorno em andamento ou parado ficam para a próxima (o
+  estorno parado já tem o alerta dele). Pedido apagado com a conta (LGPD)
+  deixa só o id em `erased_orders`, e a cobrança dele não é divergência.
+- **Resposta repetida ou perdida**: só a próxima página é aceita; a
+  conciliação sem resposta em 15 min é abandonada pela seguinte.
+- O painel mostra a última conciliação (quantas cobranças e pedidos, cada
+  divergência com o pedido e o valor).
+
 ## Cartão pelo Stripe (modo de teste)
 
 Cartão é cobrado de verdade no **Stripe, em modo de teste** — nenhum valor real
@@ -193,7 +275,8 @@ saga ── payments.authorize { pm_… } ──▶ processo de pagamentos ─�
   429, 5xx, erro de rede e `processing_error` voltam pela fila de espera;
   chave inválida é erro de configuração.
 - **Só chave de teste**: com `sk_live_`, o processo de pagamentos se recusa a
-  subir. Cobrar de verdade pediria webhooks, 3D Secure e conciliação.
+  subir. Cobrar de verdade pediria webhooks, 3D Secure e conciliação com o
+  extrato do provedor.
 
 Para testar: `4242 4242 4242 4242` aprova; `4000 0000 0000 0002` é recusado pelo
 Stripe e a saga desfaz a reserva de estoque. Qualquer validade futura e CVC.
@@ -242,8 +325,9 @@ esgotou / erro permanente / ilegível / sem handler:
 exchange dystopia.dead ──▶ dystopia.<fila>.dlq   (parking lot, com o erro)
 ```
 
-Três filas lógicas: `saga` (avanços e respostas), `payments` (comandos de
-cobrança e estorno) e `notifications` (entregas de e-mail).
+Três filas lógicas: `saga` (avanços e respostas, inclusive as do extrato da
+conciliação), `payments` (comandos de cobrança, estorno, status e extrato) e
+`notifications` (entregas de e-mail).
 
 **Por que outbox, se o broker já é durável.** O produtor é sempre uma
 transação de negócio. Publicar direto no broker seria escrever em dois lugares
@@ -281,6 +365,8 @@ que cobre o atraso pedido (arredonda para cima: nunca sai antes da hora).
 | Passo retentável (depois do pivô) | 8 por passo, depois `halted` (retomar no painel) | `saga/orchestrator.ts` |
 | Compensação de um passo | 3 por passo, contadas (antes de executar) à parte das de aplicar (`saga_steps.compensation_attempts`); depois `failed` | `saga/orchestrator.ts › compensate` |
 | Comando de pagamento | 3; na última, responde com falha só se é certo que nada foi cobrado — senão DLQ e a consulta de status decide | `services/payments/consumer.ts` |
+| Comando de estorno (saga `refund`) | 3; depois responde a falha e a saga para em `halted` (retomar no painel) | `services/payments/consumer.ts` |
+| Página do extrato (conciliação) | 3; sem resposta em 15 min, a conciliação é abandonada e a próxima recomeça | `application/payment-reconciliation.ts` |
 | Resposta de passo remoto que não chega | consulta de status a cada prazo vencido (2, 4, 8… até 30 min) | `saga/orchestrator.ts › checkOverdueRemoteSteps` |
 | Entrega de e-mail | 5; depois DLQ e `failed` | `services/notifications/delivery.ts` |
 | Mensagem de saga (banco fora, bug) | 5; depois DLQ — a reconciliação recria o avanço | `saga/runner.ts` + `saga/reconcile.ts` |
@@ -344,7 +430,11 @@ resto dessas camadas. Os **alertas** são uma função pura
 
 | Alerta | Nível | Quando |
 |---|---|---|
+| Saga parada depois do pagamento | crítico | `halted` (checkout ou estorno): retomar — ou, no checkout, estornar e cancelar |
 | Compensação falhou | crítico | saga em `failed`: algo aplicado não pôde ser desfeito |
+| Cobrança aprovada sem pedido válido | crítico | conciliação (ver acima) |
+| Pedido pago sem cobrança aprovada | crítico | conciliação |
+| Cobrança sem resultado há mais de 30 min | crítico | conciliação |
 | Broker inacessível | crítico | RabbitMQ fora — nada se perde (fica na outbox), mas nada anda |
 | DLQ | crítico | mensagem esgotou as tentativas ou falhou de forma permanente |
 | Outbox atrasada | aviso | mensagem esperando publicação há mais de 60 s — relay parado? |

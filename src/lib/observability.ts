@@ -1,12 +1,14 @@
 import type { QueueMetrics } from "@/queue/metrics";
 import type { SagaMetrics } from "@/saga/metrics";
+import type { Discrepancy } from "./payment-reconciliation";
 
 /**
  * Regras de alerta da operação, como função pura (testável sem banco).
  *
  * Alertam sobre o SISTEMA, não sobre o negócio: pagamento recusado vira saga
  * compensada, e isso é a saga funcionando — com o modo demonstração ligado
- * seria ruído o dia inteiro. O que alerta é o que exige alguém agir.
+ * seria ruído o dia inteiro. O que alerta é o que exige alguém agir — e
+ * dinheiro no lugar errado (a conciliação entre pagamentos e pedidos).
  */
 
 export type AlertLevel = "critical" | "warning";
@@ -20,7 +22,10 @@ export type Alert = {
     | "broker-down"
     | "outbox-down"
     | "outbox-lag"
-    | "stuck-sagas";
+    | "stuck-sagas"
+    | "charge-without-order"
+    | "order-without-charge"
+    | "charge-stuck";
   level: AlertLevel;
   title: string;
   detail: string;
@@ -72,10 +77,37 @@ export function alertDay(now: Date): string {
   }).format(now);
 }
 
+/** A última conciliação terminada (null = ainda não rodou). */
+export type ReconciliationInput = { discrepancies: Pick<Discrepancy, "kind" | "orderNumber">[] } | null;
+
+const RECONCILIATION_ALERTS = [
+  {
+    kind: "charge_without_order",
+    id: "charge-without-order",
+    title: (n: number) => `${plural(n, "cobrança aprovada", "cobranças aprovadas")} sem pedido válido`,
+    detail:
+      "Pagamentos tem o dinheiro e o pedido não ficou com a loja (cancelado, reembolsado à mão, inexistente ou checkout desfeito). Confira e use Estornar no pedido.",
+  },
+  {
+    kind: "order_without_charge",
+    id: "order-without-charge",
+    title: (n: number) => `${plural(n, "pedido pago", "pedidos pagos")} sem cobrança aprovada`,
+    detail: "O pedido conta como pago e pagamentos não tem a cobrança aprovada. Não despache antes de conferir.",
+  },
+  {
+    kind: "charge_stuck",
+    id: "charge-stuck",
+    title: (n: number) => `${plural(n, "cobrança", "cobranças")} sem resultado há mais de 30 min`,
+    detail:
+      "Ninguém sabe se o provedor cobrou. A saga do pedido pergunta o status sozinha; se não resolve, confira no provedor.",
+  },
+] as const;
+
 export function computeAlerts(
   queue: Pick<QueueMetrics, "dead" | "broker" | "outbox" | "outboxesDown">,
   sagas: Pick<SagaMetrics, "stuck" | "overdueRemote"> & { failed: number; halted: number },
   thresholds: AlertThresholds = DEFAULT_THRESHOLDS,
+  reconciliation: ReconciliationInput = null,
 ): Alert[] {
   const alerts: Alert[] = [];
 
@@ -85,7 +117,7 @@ export function computeAlerts(
       level: "critical",
       title: `${plural(sagas.halted, "saga parada", "sagas paradas")} depois do pagamento`,
       detail:
-        "O pagamento foi aprovado e um passo seguinte não andou. Nada é estornado: corrija a causa e use Retomar.",
+        "O pagamento (ou o estorno) foi aprovado e um passo seguinte não andou. Nada é estornado sozinho: corrija a causa e use Retomar — ou, no checkout parado, Estornar e cancelar.",
     });
   }
 
@@ -95,6 +127,19 @@ export function computeAlerts(
       level: "critical",
       title: `${plural(sagas.failed, "saga", "sagas")} com compensação falha`,
       detail: "Algo foi aplicado e não pôde ser desfeito — precisa de intervenção manual.",
+    });
+  }
+
+  for (const rule of RECONCILIATION_ALERTS) {
+    const found = reconciliation?.discrepancies.filter((item) => item.kind === rule.kind) ?? [];
+    if (found.length === 0) continue;
+    const sample = found.slice(0, 3).map((item) => item.orderNumber ?? "pedido inexistente");
+    const more = found.length > sample.length ? ` e mais ${found.length - sample.length}` : "";
+    alerts.push({
+      id: rule.id,
+      level: "critical",
+      title: rule.title(found.length),
+      detail: `${rule.detail} ${sample.join(", ")}${more}.`,
     });
   }
 

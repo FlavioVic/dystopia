@@ -10,6 +10,7 @@
  */
 
 import { eq, isNull } from "drizzle-orm";
+import { reconciliationHandlers } from "@/application/payment-reconciliation";
 import { ALL_OUTBOXES, ALL_QUEUES } from "@/composition/worker";
 import { db } from "@/db";
 import { outbox, sagas } from "@/db/schema";
@@ -27,6 +28,7 @@ import { PAYMENTS_QUEUE } from "@/services/payments/contract";
 // Entrega de e-mail sempre simulada nos testes — mesmo com RESEND_API_KEY no .env.
 export const testHandlers = {
   ...sagaHandlers,
+  ...reconciliationHandlers,
   ...paymentHandlers,
   ...createNotificationHandlers({ email: null, fetch: () => Promise.reject(new Error("rede proibida em teste")) }),
 };

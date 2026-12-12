@@ -23,7 +23,7 @@ import { isOrderStatus } from "@/lib/order-status";
 import { parseCouponForm } from "@/lib/validation/coupon";
 import { parseProductForm } from "@/lib/validation/product";
 import { parseVariantForm } from "@/lib/validation/variant";
-import { runOperationsAfterResponse } from "@/composition/web";
+import { requestRefund, runOperationsAfterResponse } from "@/composition/web";
 import { ALL_QUEUES } from "@/composition/worker";
 import { replayDeadLetters } from "@/queue/dead-letters";
 import { resumeHaltedSaga } from "@/saga/runner";
@@ -241,6 +241,24 @@ export async function resumeSaga(sagaId: string): Promise<SimpleResult> {
   return { ok: true };
 }
 
+/**
+ * Estorna o pedido de verdade: começa a saga de estorno (pagamentos devolve o
+ * dinheiro, depois estoque, cupom, status e e-mail). Serve também para o
+ * checkout parado depois da cobrança ("estornar e cancelar"). A regra (o que
+ * dá para estornar, o que volta, clique duplo) é do caso de uso; aqui só se
+ * valida a entrada.
+ */
+export async function refundOrder(orderNumber: string): Promise<SimpleResult> {
+  await ensureAdmin();
+  if (typeof orderNumber !== "string" || !ORDER_NUMBER.test(orderNumber)) {
+    return { ok: false, error: "Pedido não encontrado." };
+  }
+  const result = await requestRefund(orderNumber);
+  if (!result.ok) return { ok: false, error: result.error };
+  refresh();
+  return { ok: true };
+}
+
 /** Muda o andamento de um pedido de orçamento (painel /admin/orcamentos). */
 export async function updateServiceRequestStatus(id: string, status: string): Promise<SimpleResult> {
   await ensureAdmin();
@@ -261,6 +279,8 @@ export type ImageFormState = { ok?: boolean; message?: string; sentAt?: number }
 // Id que chega do navegador (argumento ligado com .bind) não é confiável: vira
 // pedaço do nome do arquivo e vai para o banco como uuid.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// Número do pedido, idem: só o formato; se existe, o caso de uso confere.
+const ORDER_NUMBER = /^[A-Za-z0-9-]{1,40}$/;
 
 /**
  * Envia uma foto para a galeria. O produto é conferido ANTES de gravar o

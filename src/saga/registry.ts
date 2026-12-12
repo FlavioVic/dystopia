@@ -1,5 +1,6 @@
 import { checkoutSaga } from "./definitions/checkout";
 import { checkoutSagaV1 } from "./definitions/checkout.v1";
+import { refundSaga } from "./definitions/refund";
 import { hasCompensation, type SagaDefinition } from "./types";
 
 /**
@@ -56,6 +57,7 @@ const definitions = register([
   // mais saga v1 em andamento (`select count(*) from sagas where
   // definition_version = 1 and status in ('running','compensating')`).
   checkoutSagaV1 as SagaDefinition<unknown>,
+  refundSaga as SagaDefinition<unknown>,
 ]);
 
 export function getSagaDefinition(type: string, version: number): AnyDefinition | undefined {

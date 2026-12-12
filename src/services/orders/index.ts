@@ -183,6 +183,16 @@ export async function findOrderStatus(executor: Executor, orderId: string) {
   });
 }
 
+/** O mesmo, travando a linha até o fim da transação (decisões do painel que não podem se cruzar). */
+export async function lockOrderStatus(executor: Executor, orderId: string) {
+  const [order] = await executor
+    .select({ id: orders.id, status: orders.status, orderNumber: orders.orderNumber })
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .for("update");
+  return order;
+}
+
 /** Resumo do pagamento que o pedido guarda (veio na resposta do serviço de pagamentos). */
 export type OrderPaymentSummary = {
   method: NonNullable<(typeof orders.$inferInsert)["paymentMethod"]>;
@@ -232,6 +242,64 @@ export async function markOrderCancelled(
     .returning({ id: orders.id });
   if (cancelled.length > 0) await recordOrderEvent(executor, orderId, "cancelled", reason ? { reason } : {});
   return { changed: cancelled.length > 0 };
+}
+
+/**
+ * Passo da saga de estorno: o dinheiro já voltou, o pedido acompanha. Pedido
+ * que chegou a ser confirmado vira `refunded`; o que não chegou (checkout
+ * parado antes de confirmar) vira `cancelled`, com o motivo `refunded`. Já
+ * cancelado ou reembolsado (à mão, antes do estorno existir) fica como está.
+ * Em todos, o resumo do pagamento passa a dizer estornado. Seguro de repetir.
+ */
+export async function markOrderRefunded(
+  executor: Executor,
+  orderId: string,
+): Promise<{ status: OrderStatus; changed: boolean }> {
+  const order = await findOrderStatus(executor, orderId);
+  if (!order) throw new PermanentError("order_not_found", "Pedido não encontrado.", { orderId });
+
+  let changed = false;
+  if (order.status === "pending") {
+    changed = (await markOrderCancelled(executor, orderId, "refunded")).changed;
+  } else if (order.status !== "cancelled" && order.status !== "refunded") {
+    changed = (await transitionOrder(executor, orderId, "refunded", { from: order.status })).changed;
+  }
+
+  const [updated] = await executor
+    .update(orders)
+    .set({ paymentStatus: "refunded", updatedAt: new Date() })
+    .where(eq(orders.id, orderId))
+    .returning({ status: orders.status });
+  return { status: updated.status, changed };
+}
+
+/**
+ * O pedido com o que o estorno precisa (itens, cupom, total, cliente),
+ * travado até o fim da transação: dois pedidos de estorno ao mesmo tempo
+ * decidem um depois do outro.
+ */
+export async function lockOrderForRefund(executor: Executor, orderNumber: string) {
+  const [locked] = await executor
+    .select({ id: orders.id })
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .for("update");
+  if (!locked) return null;
+  return executor.query.orders.findFirst({
+    where: eq(orders.id, locked.id),
+    columns: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      couponId: true,
+      totalCents: true,
+      paymentMethod: true,
+    },
+    with: {
+      items: { columns: { productId: true, variantId: true, quantity: true } },
+      user: { columns: { name: true, email: true } },
+    },
+  });
 }
 
 /** Pedido do cliente com o que a página dele mostra. Pedido de outra pessoa = não existe. */

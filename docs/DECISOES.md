@@ -30,6 +30,7 @@ conta sozinho. Os detalhes de funcionamento estão em
 | 21 | [Emblema 3D com three.js, contido e desktop-only](#21-emblema-3d-com-threejs-contido-e-desktop-only) | **Revertida** — o resultado visual não convenceu; hero voltou ao SVG |
 | 22 | [Transições de página com View Transitions nativas](#22-transições-de-página-com-view-transitions-nativas) | React 19, zero biblioteca, sem violar a CSP |
 | 23 | [Prettier sem reformatação em massa](#23-prettier-sem-reformatação-em-massa) | Config calibrada ao código; o diff gigante veio depois, num commit isolado (#71) |
+| 24 | [Estorno como saga, conciliação por extrato](#24-estorno-como-saga-conciliação-por-extrato) | O dinheiro volta de verdade, por mensagem; a loja confere pagamentos sem ler o banco dele |
 
 ---
 
@@ -659,6 +660,59 @@ format`).
 **Preço.** Uma dependência de dev e uma assimetria temporária, que durou até
 o #71: a config ficou pronta antes de o código estar dentro dela.
 
+## 24. Estorno como saga, conciliação por extrato
+
+**Problema.** Depois do pivô, o checkout nunca devolve dinheiro (decisão 1) —
+mas o painel deixava mudar um pedido pago para "reembolsado" ou "cancelado", e
+isso só trocava o rótulo: o cliente ficava cobrado. O checkout parado em
+`halted` depois da cobrança só tinha "Retomar". E nada conferia se pagamentos
+e pedidos contavam a mesma história; a loja não pode ler o banco de
+pagamentos (decisão 6).
+
+**Decisão.**
+- **Estorno é uma saga nova, `refund` v1**: estorna em pagamentos (passo
+  remoto, `payments.refund` com `requireCharge`), depois devolve estoque e
+  cupom (se a mercadoria não saiu), leva o pedido a `refunded` — ou
+  `cancelled`, se nunca foi confirmado — e avisa o cliente. Reaproveita
+  orquestrador, outbox, retry, DLQ, prazo com consulta de status, lease e
+  `halted` + Retomar. **Tudo retentável, sem pivô**: a decisão sem volta foi o
+  clique; um pivô que falhasse terminaria `compensated` em silêncio, com o
+  cliente ainda cobrado.
+- **O painel bloqueia em vez de disparar**: pago → reembolsado/cancelado
+  sai do select (`manualTransitionBlock`), com o porquê e o botão
+  **Estornar** ao lado. Disparar o estorno a partir do select esconderia uma
+  operação financeira atrás de uma troca de status; o botão dedicado tem
+  confirmação, mostra o que volta e é idempotente (lock do pedido + índice
+  único, um estorno por pedido).
+- **"Estornar e cancelar"** fecha o checkout parado (`halted` →
+  `compensated`) na mesma transação em que começa o estorno, condicional como
+  a retomada: Retomar e Estornar ao mesmo tempo, só um vale.
+- **Conciliação pelo lado da loja, com extrato por mensagem**: a loja pede
+  `payments.ledger` (cobranças aprovadas ou sem resultado, paginado, janela
+  de 90 dias), guarda a foto, compara com pedidos e sagas e grava as
+  divergências — cada uma é alerta crítico, no painel e no e-mail do cron
+  (`composition/alerts.ts`). No máximo uma por hora, no cron, no worker e ao
+  abrir o painel.
+
+**Alternativas.**
+- *Estorno direto no caso de uso, sem saga*: esperar a resposta de pagamentos
+  no request ou inventar outro mecanismo de retry, prazo e retomada — tudo o
+  que a saga já tem.
+- *Estorno como compensação do checkout*: é o que a v1 fazia; na v2 a cobrança
+  é o pivô de propósito, e um estorno pedido dias depois (pedido entregue) não
+  é "desfazer o checkout".
+- *Conciliação dentro de pagamentos, publicando o resultado*: pagamentos
+  teria que conhecer pedidos e sagas (ou receber a foto da loja) — a regra de
+  "o pedido ficou com a loja?" é da loja. Pedir o extrato mantém pagamentos
+  sem saber que pedidos existem.
+- *Consultar `payments.status` pedido a pedido*: uma mensagem por pedido a
+  cada rodada, e não acha cobrança de pedido que não existe na loja.
+
+**Preço.** Três tabelas (conciliação, a foto do extrato e o id dos pedidos
+apagados com a conta — sem isso, toda conta excluída com pedido pago seria
+divergência para sempre), uma mensagem nova no contrato e o atraso de até uma
+hora para uma divergência aparecer.
+
 ## Perguntas prováveis
 
 **"Isso não é complexo demais para uma loja?"**
@@ -678,10 +732,11 @@ aconteceu. A mensagem sem `ack` volta para a fila, o lease da saga vence, e a
 reconciliação garante que sempre existe uma mensagem para terminar a saga.
 
 **"E se der erro depois de cobrar?"**
-Nada é estornado. Depois do pivô os passos só tentam de novo; se não andarem,
-a saga para em `halted` e o painel mostra um alerta crítico com o botão
-"Retomar", para depois de alguém corrigir a causa. Estornar um pedido pago por
-causa de um erro de confirmação seria punir o cliente pelo bug da loja.
+Nada é estornado sozinho. Depois do pivô os passos só tentam de novo; se não
+andarem, a saga para em `halted` e o painel mostra um alerta crítico com
+"Retomar", para depois de alguém corrigir a causa — ou "Estornar e cancelar",
+se a decisão for devolver o dinheiro (decisão 24). Estornar automaticamente
+por causa de um erro de confirmação seria punir o cliente pelo bug da loja.
 
 **"E se a mensagem do pagamento sumir?"**
 O passo tem prazo de 2 minutos. Vencido, a reconciliação pergunta ao serviço de
@@ -711,6 +766,6 @@ lease da saga e o `SKIP LOCKED` do relay já foram feitos para isso.
 ## O que eu faria com mais tempo ou tráfego
 
 - Worker de pé em container e `INLINE_WORKER` desligado.
-- Cobrança real: webhooks do Stripe, 3D Secure e conciliação diária.
+- Cobrança real: webhooks do Stripe, 3D Secure e conciliação com o extrato do provedor.
 - Rastreamento distribuído (OpenTelemetry) do request até cada passo da saga.
 - Passkeys (WebAuthn) no lugar do TOTP para o admin.

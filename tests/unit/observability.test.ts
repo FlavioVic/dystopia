@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { alertDay, computeAlerts, criticalAlerts, formatDuration } from "@/lib/observability";
+import { alertDay, computeAlerts, criticalAlerts, DEFAULT_THRESHOLDS, formatDuration } from "@/lib/observability";
 
 const healthyQueue = {
   dead: 0,
@@ -114,6 +114,39 @@ describe("alertas da operação", () => {
     );
     assert.equal(alertDay(new Date("2026-12-11T02:59:00Z")), "2026-12-10", "23:59 em Brasília");
     assert.equal(alertDay(new Date("2026-12-11T03:00:00Z")), "2026-12-11", "meia-noite em Brasília");
+  });
+});
+
+describe("alertas da conciliação entre pagamentos e pedidos", () => {
+  const found = (kind: string, orderNumber: string | null) => ({ kind, orderNumber, orderId: `id-${orderNumber}` });
+
+  it("cada tipo de divergência é um alerta crítico, com a contagem e os pedidos", () => {
+    const alerts = computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, {
+      discrepancies: [
+        found("charge_without_order", "DYS-2026-000001"),
+        found("charge_without_order", null),
+        found("order_without_charge", "DYS-2026-000003"),
+        found("charge_stuck", "DYS-2026-000004"),
+      ] as never,
+    });
+    assert.deepEqual(
+      alerts.map((a) => [a.id, a.level]),
+      [
+        ["charge-without-order", "critical"],
+        ["order-without-charge", "critical"],
+        ["charge-stuck", "critical"],
+      ],
+    );
+    assert.match(alerts[0].title, /2 cobranças aprovadas sem pedido válido/);
+    assert.match(alerts[0].detail, /DYS-2026-000001/);
+    assert.match(alerts[0].detail, /pedido inexistente/);
+    assert.match(alerts[1].title, /1 pedido pago sem cobrança aprovada/);
+    assert.match(alerts[2].title, /1 cobrança sem resultado/);
+  });
+
+  it("conciliação em dia (ou que ainda não rodou) não alerta", () => {
+    assert.deepEqual(computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, { discrepancies: [] }), []);
+    assert.deepEqual(computeAlerts(healthyQueue, healthySagas, DEFAULT_THRESHOLDS, null), []);
   });
 });
 

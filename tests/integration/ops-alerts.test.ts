@@ -9,7 +9,7 @@ import { after, beforeEach, describe, it } from "node:test";
 import { eq, like } from "drizzle-orm";
 import { checkOperationalAlerts, notifyCriticalAlerts } from "@/composition/alerts";
 import { db } from "@/db";
-import { notifications, outbox, sagas } from "@/db/schema";
+import { notifications, outbox, paymentReconciliations, sagas } from "@/db/schema";
 import type { Alert } from "@/lib/observability";
 import { NOTIFICATION_DELIVER, operationalAlertDedupeKey } from "@/services/notifications";
 import { closeDatabase, resetDatabase } from "../helpers/db";
@@ -104,5 +104,31 @@ describe("alerta da operação por e-mail", () => {
     assert.ok("alreadyNotified" in again);
     assert.deepEqual(again.alreadyNotified, ["halted-sagas"]);
     assert.equal((await opsNotifications()).length, 1);
+  });
+
+  it("do banco ao e-mail: divergência da última conciliação vira alerta crítico com notificação", async () => {
+    await db.insert(paymentReconciliations).values({
+      status: "finished",
+      startedAt: new Date(NOW.getTime() - 10 * 60_000),
+      finishedAt: new Date(NOW.getTime() - 9 * 60_000),
+      findings: [
+        {
+          kind: "charge_without_order",
+          reason: "order_cancelled",
+          orderId: "00000000-0000-4000-8000-000000000042",
+          orderNumber: "DYS-2026-000042",
+          paymentId: "00000000-0000-4000-8000-000000000043",
+          amountCents: 129_900,
+        },
+      ],
+    });
+
+    const report = await checkOperationalAlerts({ now: NOW, recipient: ADMIN });
+
+    assert.ok("notified" in report, "a verificação não falhou");
+    assert.deepEqual(report.notified, ["charge-without-order"]);
+    const [row] = await opsNotifications();
+    assert.equal(row.dedupeKey, operationalAlertDedupeKey("charge-without-order", "2026-12-10"));
+    assert.match(row.body, /DYS-2026-000042/);
   });
 });

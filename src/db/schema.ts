@@ -569,6 +569,11 @@ export const sagas = pgTable(
     index("sagas_status_idx").on(table.status),
     index("sagas_correlation_id_idx").on(table.correlationId),
     index("sagas_lease_until_idx").on(table.leaseUntil),
+    // Um estorno por pedido: a última linha de defesa contra clique duplo
+    // (o caso de uso já serializa pelo lock do pedido).
+    uniqueIndex("sagas_refund_correlation_unique_idx")
+      .on(table.correlationId)
+      .where(sql`type = 'refund'`),
   ],
 );
 
@@ -643,6 +648,69 @@ export const notifications = pgTable(
     index("notifications_correlation_id_idx").on(table.correlationId),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Conciliação entre pagamentos e pedidos
+// ---------------------------------------------------------------------------
+// A loja não lê o banco de pagamentos: pede o extrato por mensagem
+// (`payments.ledger`), página a página, e guarda a foto aqui enquanto a
+// conversa dura. No fim compara com os pedidos e as sagas, grava as
+// divergências na própria conciliação e apaga a foto.
+
+export const paymentReconciliationStatusEnum = pgEnum("payment_reconciliation_status", [
+  "running", // pedindo páginas do extrato
+  "finished", // comparou; `findings` tem as divergências
+  "abandoned", // a conversa morreu (pagamentos fora, resposta perdida): a próxima começa do zero
+]);
+
+export const paymentReconciliations = pgTable(
+  "payment_reconciliations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    status: paymentReconciliationStatusEnum("status").notNull().default("running"),
+    pages: integer("pages").notNull().default(0),
+    chargesChecked: integer("charges_checked").notNull().default(0),
+    ordersChecked: integer("orders_checked").notNull().default(0),
+    /** Divergências (`Discrepancy[]`, ver lib/payment-reconciliation). */
+    findings: jsonb("findings").notNull().default([]),
+    error: text("error"),
+    /** Hora da foto: o que mudou depois dela fica para a próxima. */
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    // Uma conciliação em andamento por vez (cron, worker e painel podem pedir juntos).
+    uniqueIndex("payment_reconciliations_running_unique_idx")
+      .on(table.status)
+      .where(sql`status = 'running'`),
+    index("payment_reconciliations_started_at_idx").on(table.startedAt),
+  ],
+);
+
+/** A foto do extrato de pagamentos, enquanto a conciliação dura. */
+export const paymentLedgerEntries = pgTable(
+  "payment_ledger_entries",
+  {
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => paymentReconciliations.id, { onDelete: "cascade" }),
+    paymentId: uuid("payment_id").notNull(),
+    orderId: uuid("order_id").notNull(),
+    state: text("state").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    outcomeUnknown: boolean("outcome_unknown").notNull().default(false),
+    chargedAt: timestamp("charged_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.runId, table.paymentId] })],
+);
+
+// Pedido apagado com a conta (LGPD): só o id, sem nada da pessoa. A cobrança
+// fica em pagamentos (registro financeiro) e a conciliação precisa saber que
+// o pedido dela sumiu de propósito.
+export const erasedOrders = pgTable("erased_orders", {
+  orderId: uuid("order_id").primaryKey(),
+  erasedAt: timestamp("erased_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // Contador de tentativas por janela fixa (login, cadastro). Mora no banco, não
 // em memória, porque em serverless cada instância teria o próprio contador.

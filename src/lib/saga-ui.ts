@@ -10,6 +10,11 @@ export const SAGA_STEP_LABELS: Record<string, string> = {
   "confirm-order": "Confirmação do pedido",
   "clear-cart": "Carrinho",
   "notify-customer": "Notificação",
+  "refund-payment": "Estorno",
+  restock: "Devolução ao estoque",
+  "release-coupon": "Devolução do cupom",
+  "settle-order": "Status do pedido",
+  "notify-refund": "Aviso de estorno",
 };
 
 export function sagaStepLabel(name: string): string {

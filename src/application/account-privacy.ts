@@ -17,6 +17,7 @@ import { eq, inArray, like } from "drizzle-orm";
 import { db, type Executor } from "@/db";
 import {
   addresses,
+  erasedOrders,
   knownDevices,
   notifications,
   orders,
@@ -168,7 +169,12 @@ async function deleteAccountData(executor: Executor, userId: string): Promise<{ 
     );
     // Itens e eventos caem em cascata. A cobrança fica no banco de
     // pagamentos: registro financeiro sem dado pessoal (valor, meio, id da
-    // transação) — o vínculo com a pessoa some junto com o pedido.
+    // transação) — o vínculo com a pessoa some junto com o pedido. Fica só o
+    // id do pedido, para a conciliação saber que ele sumiu de propósito.
+    await executor
+      .insert(erasedOrders)
+      .values(userOrders.map((o) => ({ orderId: o.id })))
+      .onConflictDoNothing();
     await executor.delete(orders).where(
       inArray(
         orders.id,

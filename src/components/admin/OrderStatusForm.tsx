@@ -2,13 +2,21 @@
 
 import { useState, useTransition } from "react";
 import { updateOrderStatus } from "@/lib/actions/admin";
-import { isOrderStatus, nextStatuses, ORDER_STATUS_LABELS, type OrderStatus } from "@/lib/order-status";
+import {
+  isTerminalStatus,
+  isOrderStatus,
+  manualNextStatuses,
+  nextStatuses,
+  ORDER_STATUS_LABELS,
+  type OrderStatus,
+} from "@/lib/order-status";
 
 /**
  * Troca de status do pedido. O select só oferece transições válidas (a
- * máquina de estados está em `@/lib/order-status` e é revalidada no servidor).
- * Com a saga do pedido ainda decidindo, não há o que escolher: `lockedReason`
- * (a mesma regra que o servidor aplica) explica por quê.
+ * máquina de estados está em `@/lib/order-status` e é revalidada no servidor)
+ * — menos reembolsado e cancelado de pedido pago, que são do estorno.
+ * Com uma saga do pedido ainda decidindo, não há o que escolher:
+ * `lockedReason` (a mesma regra que o servidor aplica) explica por quê.
  */
 export function OrderStatusForm({
   orderId,
@@ -24,7 +32,9 @@ export function OrderStatusForm({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const currentStatus: OrderStatus | null = isOrderStatus(current) ? current : null;
-  const options = currentStatus ? [currentStatus, ...nextStatuses(currentStatus)] : [];
+  const options = currentStatus ? [currentStatus, ...manualNextStatuses(currentStatus)] : [];
+  const viaRefund =
+    currentStatus != null && manualNextStatuses(currentStatus).length < nextStatuses(currentStatus).length;
   const dirty = status !== current;
 
   if (!currentStatus) {
@@ -42,8 +52,10 @@ export function OrderStatusForm({
   if (options.length === 1) {
     return (
       <p className="text-sm text-foreground-muted">
-        <span className="font-medium text-foreground">{ORDER_STATUS_LABELS[currentStatus]}</span> é um status final —
-        não há próxima transição.
+        <span className="font-medium text-foreground">{ORDER_STATUS_LABELS[currentStatus]}</span>
+        {isTerminalStatus(currentStatus)
+          ? " é um status final — não há próxima transição."
+          : " — daqui, só o estorno (abaixo), que devolve o pagamento antes de mudar o status."}
       </p>
     );
   }
@@ -78,6 +90,11 @@ export function OrderStatusForm({
         {pending ? "Salvando…" : "Salvar"}
       </button>
       {msg ? <span className={`text-xs ${msg.ok ? "text-foreground" : "text-foreground"}`}>{msg.text}</span> : null}
+      {viaRefund ? (
+        <p className="basis-full text-xs text-foreground-muted">
+          Reembolsar ou cancelar pedido pago é pelo estorno (abaixo): ele devolve o pagamento antes de mudar o status.
+        </p>
+      ) : null}
     </div>
   );
 }

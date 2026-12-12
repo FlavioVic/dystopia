@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SagaTimeline } from "@/components/admin/SagaTimeline";
 import { QueueActions } from "@/components/admin/QueueActions";
+import { RefundButton } from "@/components/admin/RefundButton";
 import { SagaResumeButton } from "@/components/admin/SagaResumeButton";
 import { runOperationsAfterResponse } from "@/composition/web";
 import { requireAdmin } from "@/lib/data/auth";
@@ -12,6 +13,9 @@ import {
   getSagasOverview,
 } from "@/lib/data/orchestration";
 import { formatDuration, HEALTH_WINDOWS, parseHealthWindow, type HealthWindow } from "@/lib/observability";
+import { DISCREPANCY_REASON_LABELS } from "@/lib/payment-reconciliation";
+import { formatPriceCents } from "@/lib/format";
+import { CHECKOUT_SAGA_TYPE } from "@/saga/definitions/checkout";
 import { sagaStatusClass, sagaStepLabel, SAGA_STATUS_LABELS } from "@/lib/saga-ui";
 
 export const metadata: Metadata = { title: "Orquestração · Admin" };
@@ -41,7 +45,7 @@ export default async function OrchestrationPage(props: PageProps<"/admin/orquest
     getOperationalHealth(range),
     getRecentNotifications(8),
   ]);
-  const { sagas: sagaMetrics, queue: queueMetrics } = health;
+  const { sagas: sagaMetrics, queue: queueMetrics, reconciliation } = health;
   const deadLetters = await getDeadLetters(
     queueMetrics.queues.filter((depth) => depth.dead > 0).map((depth) => depth.queue),
     20,
@@ -273,6 +277,51 @@ export default async function OrchestrationPage(props: PageProps<"/admin/orquest
       </section>
 
       <section>
+        <h2 className="label text-foreground-muted">Conciliação · pagamentos × pedidos</h2>
+        {reconciliation ? (
+          <>
+            <p className="mt-3 text-xs text-foreground-muted">
+              Última em {new Date(reconciliation.finishedAt ?? reconciliation.startedAt).toLocaleString("pt-BR")}:{" "}
+              {reconciliation.chargesChecked} cobranças e {reconciliation.ordersChecked} pedidos conferidos
+              {reconciliation.findings.length === 0 ? " — tudo em dia." : "."} No máximo uma por hora (cron, worker ou
+              abrindo este painel).
+            </p>
+            {reconciliation.findings.length > 0 ? (
+              <ul className="mt-3 divide-y divide-border rounded-xl border border-border text-sm">
+                {reconciliation.findings.map((found) => (
+                  <li
+                    key={`${found.kind}:${found.orderId}:${found.paymentId ?? ""}`}
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
+                  >
+                    <span>
+                      {found.orderNumber ? (
+                        <Link
+                          href={`/admin/pedidos/${found.orderNumber}`}
+                          className="font-mono text-xs font-semibold text-accent hover:underline"
+                        >
+                          {found.orderNumber}
+                        </Link>
+                      ) : (
+                        <span className="font-mono text-xs">pedido {found.orderId}</span>
+                      )}{" "}
+                      · {DISCREPANCY_REASON_LABELS[found.reason] ?? found.reason}
+                    </span>
+                    <span className="font-mono text-xs tabular-nums text-foreground-muted">
+                      {found.amountCents != null ? formatPriceCents(found.amountCents) : "—"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        ) : (
+          <p className="mt-3 text-sm text-foreground-muted">
+            Nenhuma conciliação terminada ainda. No máximo uma por hora (cron, worker ou abrindo este painel).
+          </p>
+        )}
+      </section>
+
+      <section>
         <h2 className="label text-foreground-muted">Sagas recentes</h2>
 
         {sagasList.length === 0 ? (
@@ -316,8 +365,12 @@ export default async function OrchestrationPage(props: PageProps<"/admin/orquest
                 ) : null}
 
                 {saga.status === "halted" ? (
-                  <div className="mt-3">
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
                     <SagaResumeButton sagaId={saga.id} />
+                    {/* Checkout parado já cobrou: a outra saída é devolver o dinheiro. */}
+                    {saga.type === CHECKOUT_SAGA_TYPE ? (
+                      <RefundButton orderNumber={saga.correlationId} label="Estornar e cancelar" />
+                    ) : null}
                   </div>
                 ) : null}
 

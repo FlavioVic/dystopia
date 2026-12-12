@@ -98,6 +98,37 @@ export async function resumeHaltedSaga(sagaId: string, now: Date = new Date()): 
   });
 }
 
+/**
+ * Encerra uma saga `halted` sem retomá-la: quem a substitui (o estorno de um
+ * checkout parado depois da cobrança) assume o que ela deixou. Vai a
+ * `compensated` — terminou sem concluir, e o que ficou para trás é desfeito
+ * por quem encerrou — com o código e o motivo. Condicional ao `halted`, como a
+ * retomada: entre "Retomar" e "Estornar" clicados ao mesmo tempo, só um vale.
+ * Chamar DENTRO da transação de quem assume.
+ */
+export async function closeHaltedSaga(
+  executor: Executor,
+  sagaId: string,
+  input: { code: string; reason: string },
+  now: Date = new Date(),
+): Promise<{ closed: boolean }> {
+  const closed = await executor
+    .update(sagas)
+    .set({
+      status: "compensated",
+      failureCode: input.code,
+      lastError: `${input.code}: ${input.reason}`,
+      lockedBy: null,
+      leaseUntil: null,
+      updatedAt: now,
+      finishedAt: now,
+    })
+    .where(and(eq(sagas.id, sagaId), eq(sagas.status, "halted")))
+    .returning({ id: sagas.id });
+  if (closed.length > 0) logger.info("saga parada encerrada", { sagaId, code: input.code });
+  return { closed: closed.length > 0 };
+}
+
 /** Handler de `saga.advance`. */
 export async function handleSagaAdvance(message: QueueMessage, options: AdvanceOptions = {}): Promise<HandlerResult> {
   const sagaId = typeof message.payload.sagaId === "string" ? message.payload.sagaId : null;

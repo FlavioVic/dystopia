@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkoutSaga } from "@/saga/definitions/checkout";
 import { checkoutSagaV1 } from "@/saga/definitions/checkout.v1";
+import { REFUND_SAGA_TYPE, refundSaga, resolveRefundStatus } from "@/saga/definitions/refund";
 import { currentSagaVersion, getSagaDefinition, validateSagaDefinition } from "@/saga/registry";
 import type { SagaDefinition, SagaStep, StepKind } from "@/saga/types";
 
@@ -73,5 +74,37 @@ describe("saga de checkout", () => {
     assert.equal(getSagaDefinition("checkout", 2), checkoutSaga);
     assert.equal(getSagaDefinition("checkout", 1), checkoutSagaV1);
     assert.equal(getSagaDefinition("checkout", 3), undefined);
+  });
+});
+
+describe("saga de estorno", () => {
+  it("v1: estorna primeiro e só anda para frente (tudo retentável, sem pivô nem compensação)", () => {
+    assert.deepEqual(
+      refundSaga.steps.map((s) => [s.name, s.kind]),
+      [
+        ["refund-payment", "retriable"],
+        ["restock", "retriable"],
+        ["release-coupon", "retriable"],
+        ["settle-order", "retriable"],
+        ["notify-refund", "retriable"],
+      ],
+    );
+    validateSagaDefinition(refundSaga as SagaDefinition<unknown>);
+    assert.equal(getSagaDefinition(REFUND_SAGA_TYPE, 1), refundSaga);
+    assert.equal(currentSagaVersion(REFUND_SAGA_TYPE), 1);
+  });
+
+  it("consulta de status do estorno: estornada conclui, ainda paga reenvia, sem cobrança aprovada para", () => {
+    assert.deepEqual(resolveRefundStatus({ state: "refunded" }), {
+      outcome: "succeeded",
+      output: { refunded: true },
+    });
+    assert.deepEqual(resolveRefundStatus({ state: "paid" }), { outcome: "unknown" });
+    assert.deepEqual(resolveRefundStatus({ state: "pending" }), { outcome: "in-progress" });
+    for (const state of ["not_found", "failed", undefined]) {
+      const resolution = resolveRefundStatus({ state });
+      assert.equal(resolution.outcome, "failed", `estado ${state}`);
+      assert.equal(resolution.outcome === "failed" && resolution.code, "nothing_to_refund");
+    }
   });
 });

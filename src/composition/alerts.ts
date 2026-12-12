@@ -17,6 +17,7 @@
  * fica na outbox e só sai quando ele voltar (com a hora em que foi detectado).
  */
 
+import { latestPaymentReconciliation } from "@/application/payment-reconciliation";
 import { db } from "@/db";
 import { createLogger } from "@/lib/logger";
 import {
@@ -35,19 +36,28 @@ import { ALL_OUTBOXES, ALL_QUEUES } from "./worker";
 
 const logger = createLogger("alertas");
 
-/** Métricas de saga e fila numa janela + os alertas que saem delas. */
+/**
+ * Métricas de saga e fila numa janela + os alertas que saem delas (e da
+ * última conciliação entre pagamentos e pedidos, que o painel também resume).
+ */
 export async function readOperationalHealth(window: HealthWindow = "24h", now: Date = new Date()) {
-  const [sagaMetrics, queueMetrics] = await Promise.all([
+  const [sagaMetrics, queueMetrics, reconciliation] = await Promise.all([
     getSagaMetrics(db, { since: new Date(now.getTime() - HEALTH_WINDOWS[window].ms), now }),
     getQueueMetrics(db, { queues: ALL_QUEUES, now, outboxes: ALL_OUTBOXES }),
+    latestPaymentReconciliation(),
   ]);
-  const alerts = computeAlerts(queueMetrics, {
-    stuck: sagaMetrics.stuck,
-    overdueRemote: sagaMetrics.overdueRemote,
-    failed: sagaMetrics.byStatus.failed ?? 0,
-    halted: sagaMetrics.byStatus.halted ?? 0,
-  });
-  return { window, sagas: sagaMetrics, queue: queueMetrics, alerts };
+  const alerts = computeAlerts(
+    queueMetrics,
+    {
+      stuck: sagaMetrics.stuck,
+      overdueRemote: sagaMetrics.overdueRemote,
+      failed: sagaMetrics.byStatus.failed ?? 0,
+      halted: sagaMetrics.byStatus.halted ?? 0,
+    },
+    undefined,
+    reconciliation ? { discrepancies: reconciliation.findings } : null,
+  );
+  return { window, sagas: sagaMetrics, queue: queueMetrics, reconciliation, alerts };
 }
 
 export function opsAlertRecipient(env: Record<string, string | undefined> = process.env): string | null {

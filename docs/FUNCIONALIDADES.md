@@ -124,12 +124,12 @@ fora.
 |---|---|
 | `/admin` | Receita, nº de pedidos, produtos ativos, estoque baixo + últimos pedidos |
 | `/admin/pedidos` | Todos os pedidos (cliente, data, itens, status, total) |
-| `/admin/pedidos/[orderNumber]` | Itens, totais, endereço, pagamento, troca de status e a saga do pedido |
+| `/admin/pedidos/[orderNumber]` | Itens, totais, endereço, pagamento, troca de status, a saga do pedido e **Estornar**: devolve o pagamento de verdade (saga de estorno), o estoque e o cupom quando a mercadoria não saiu, e avisa o cliente por e-mail. Pedido pago não vira reembolsado nem cancelado pelo select de status |
 | `/admin/produtos` | Lista com preço/estoque e toggles de "ativo" e "destaque" |
 | `/admin/produtos/novo` · `/admin/produtos/[id]` | Criar e editar produto, com variantes (tamanho/cor, SKU, preço e estoque próprios) e **galeria de até 10 fotos**: enviar (JPEG, PNG, WebP ou AVIF, até 3 MB), escolher a principal, ordenar, descrever e remover |
 | `/admin/cupons` · `/admin/cupons/novo` · `/admin/cupons/[id]` | Cupons: percentual ou valor fixo, pedido mínimo, limite de usos e validade |
 | `/admin/orcamentos` | Pedidos de orçamento dos serviços (protocolo, contato, detalhes) e o andamento de cada um: novo, em contato, fechado, arquivado |
-| `/admin/orquestracao` | Sagas, filas do RabbitMQ, outbox, DLQ (com reprocessamento), notificações e reconciliação |
+| `/admin/orquestracao` | Sagas (checkout parado: **Retomar** ou **Estornar e cancelar**), filas do RabbitMQ, outbox, DLQ (com reprocessamento), notificações, reconciliação e a última **conciliação entre pagamentos e pedidos** (cada divergência também é alerta crítico no topo do painel) |
 
 # Modelagem do banco
 
@@ -147,7 +147,7 @@ resposta (meio, status, provedor e id da transação).
 | Pedidos | `orders`, `order_items`, `order_events`, `coupons` |
 | Social | `reviews`, `wishlist_items` |
 | Serviços | `service_requests` |
-| Orquestração | `sagas`, `saga_steps`, `outbox`, `notifications` |
+| Orquestração | `sagas`, `saga_steps`, `outbox`, `notifications`, `payment_reconciliations`, `payment_ledger_entries`, `erased_orders` |
 | Banco de pagamentos | `payments` e a `outbox` dele |
 
 Decisões de design:

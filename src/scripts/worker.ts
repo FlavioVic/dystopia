@@ -2,7 +2,8 @@
  * Processo do worker: `npm run worker`.
  *
  * Consome o RabbitMQ (push, com prefetch), publica a outbox (relay) e roda a
- * reconciliação e a faxina periodicamente. Dá para subir vários em paralelo: o
+ * reconciliação, a faxina e a conciliação entre pagamentos e pedidos
+ * periodicamente. Dá para subir vários em paralelo: o
  * broker entrega cada mensagem a um consumidor só, o relay usa SKIP LOCKED e
  * a saga tem lease. Encerra limpo em Ctrl+C / SIGTERM: para de receber,
  * termina (e confirma) o que já pegou, fecha broker e pool.
@@ -13,7 +14,7 @@
  */
 
 import "dotenv/config";
-import { ALL_OUTBOXES, housekeeping, STORE_OUTBOX, workerHandlers } from "@/composition/worker";
+import { ALL_OUTBOXES, housekeeping, reconcilePayments, STORE_OUTBOX, workerHandlers } from "@/composition/worker";
 import { pgPool } from "@/db";
 import { createLogger } from "@/lib/logger";
 import { closeBroker } from "@/queue/broker";
@@ -47,6 +48,8 @@ async function main(): Promise<void> {
     periodic: [
       { name: "reconcile", everyMs: Number(process.env.WORKER_RECONCILE_MS ?? 30_000), run: () => reconcile() },
       { name: "housekeeping", everyMs: 60 * 60 * 1_000, run: housekeeping },
+      // Olha a cada 5 min; quem decide se concilia é o intervalo mínimo (1 h).
+      { name: "payments-reconciliation", everyMs: 5 * 60 * 1_000, run: reconcilePayments },
     ],
   });
 
