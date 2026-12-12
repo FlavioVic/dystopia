@@ -73,7 +73,7 @@ async function secondFactorCounters(input: {
   userId: string;
   code: string;
   ip: string;
-  deviceToken?: string;
+  deviceToken?: string | undefined;
 }): Promise<{ scope: "account" | "device" | "recovery"; counters: Counter[] }> {
   if (secondFactorKind(input.code) === "recovery") {
     return { scope: "recovery", counters: [{ key: `mfa-recovery:ip:${input.ip}`, rule: MFA_LIMITS.recovery }] };
@@ -108,7 +108,7 @@ export async function limitSecondFactor(input: {
   /** Chave de IP da requisição (`lib/request-ip`). */
   ip: string;
   /** Cookie `known_device` deste navegador, se houver. */
-  deviceToken?: string;
+  deviceToken?: string | undefined;
 }): Promise<SecondFactorLimit> {
   const { scope, counters } = await secondFactorCounters(input);
   for (const { key, rule } of counters) {

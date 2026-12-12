@@ -61,7 +61,7 @@ export async function createAddress(
   executor: Executor,
   userId: string,
   input: AddressInput,
-  options: { makeDefault?: boolean } = {},
+  options: { makeDefault?: boolean | undefined } = {},
 ): Promise<AddressRow> {
   const existing = await listAddresses(executor, userId);
   if (existing.length >= MAX_ADDRESSES) throw new PermanentError("address_limit", ADDRESS_LIMIT_MESSAGE, { userId });

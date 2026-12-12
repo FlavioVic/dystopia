@@ -31,10 +31,10 @@ export type ChargeInput = {
   /** Mesma chave => mesma cobrança, no provedor e no nosso banco. */
   idempotencyKey: string;
   /** Tentativa atual do comando (usada pelo token `sim_flaky_once`). */
-  attempt?: number;
+  attempt?: number | undefined;
   /** `pm_…` do Stripe, token de teste, ou nada (simulado). */
-  paymentToken?: string;
-  orderId?: string;
+  paymentToken?: string | undefined;
+  orderId?: string | undefined;
 };
 
 /** Cobrado (`paid`) ou aceito e ainda sem decisão do provedor (`processing`). */

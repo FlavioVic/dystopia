@@ -71,7 +71,7 @@ export type AuthorizeOptions = {
    * cobrança fica `pending` e o erro sobe (DLQ): quem decide é a consulta.
    */
   finalAttempt?: boolean;
-  deps?: GatewayDeps;
+  deps?: GatewayDeps | undefined;
 };
 
 /** O que a resposta leva: o resumo que o pedido guarda do lado dele. */
@@ -208,10 +208,11 @@ async function claimCharge(database: PaymentsDatabase, input: AuthorizeInput): P
         claimedUntil: claimUntil,
         outcomeUnknown: sql`"payments"."outcome_unknown" or "payments"."claimed_until" is not null`,
       },
+      // `and` de duas condições nunca é `undefined`; o tipo dele é que não sabe.
       setWhere: and(
         eq(payments.status, "pending"),
         or(isNull(payments.claimedUntil), lt(payments.claimedUntil, sql`now()`)),
-      ),
+      )!,
     })
     .returning();
   return row;
@@ -407,7 +408,7 @@ function statusReplyOf(payment: PaymentRow, claimActive = false): StatusReply {
 export async function checkPaymentStatus(
   database: PaymentsDatabase,
   idempotencyKey: string,
-  options: { respond: (tx: PaymentsTransaction, reply: StatusReply) => Promise<void>; deps?: GatewayDeps },
+  options: { respond: (tx: PaymentsTransaction, reply: StatusReply) => Promise<void>; deps?: GatewayDeps | undefined },
 ): Promise<StatusReply> {
   const payment = await database.query.payments.findFirst({
     where: eq(payments.idempotencyKey, idempotencyKey),

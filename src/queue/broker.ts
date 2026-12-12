@@ -191,7 +191,7 @@ export type Envelope = {
   /** Tentativas de processamento JÁ gastas (0 na primeira entrega). */
   attempts: number;
   maxAttempts: number;
-  lastError?: string;
+  lastError?: string | undefined;
 };
 
 export type Route = { to: "work" } | { to: "retry"; delayMs: number } | { to: "dead" };
@@ -228,7 +228,14 @@ export async function publishEnvelope(broker: Broker, envelope: Envelope, route:
 /** Lê uma mensagem crua do broker de volta para o formato da fila. */
 export function readEnvelope(
   queue: string,
-  message: { content: Buffer; properties: { messageId?: string; type?: string; headers?: Record<string, unknown> } },
+  message: {
+    content: Buffer;
+    properties: {
+      messageId?: string | undefined;
+      type?: string | undefined;
+      headers?: Record<string, unknown> | undefined;
+    };
+  },
 ): Envelope | null {
   let payload: unknown;
   try {

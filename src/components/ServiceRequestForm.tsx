@@ -16,7 +16,7 @@ import { requestService, type ServiceRequestState } from "@/lib/actions/services
 import { SERVICES, type ServiceKind } from "@/lib/services-catalog";
 import { MAX_DETAILS_LENGTH } from "@/lib/validation/service-request";
 
-export function ServiceRequestForm({ defaultKind }: { defaultKind?: ServiceKind }) {
+export function ServiceRequestForm({ defaultKind }: { defaultKind?: ServiceKind | undefined }) {
   const [state, formAction, pending] = useActionState<ServiceRequestState, FormData>(requestService, undefined);
   const formRef = useRef<HTMLFormElement>(null);
   useFocusFirstError(formRef, state);
