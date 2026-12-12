@@ -47,6 +47,7 @@ export async function handleDelivery(
   queue: string,
   raw: ConsumeMessage | GetMessage,
   handlers: Handlers,
+  consumer?: string,
 ): Promise<Outcome> {
   const broker = await getBroker();
   const envelope = readEnvelope(queue, raw);
@@ -100,6 +101,7 @@ export async function handleDelivery(
     payload: envelope.payload,
     attempt: envelope.attempts + 1,
     maxAttempts: envelope.maxAttempts,
+    ...(consumer ? { consumer } : {}),
   };
 
   try {
@@ -179,6 +181,7 @@ export async function drainQueues(options: DrainOptions): Promise<DrainReport> {
   // Uma outbox fora do ar não para o dreno: o relay a isola e a pula pelo
   // backoff dele; as filas seguem sendo consumidas.
   const relay = createRelay(options.outboxes);
+  const consumer = defaultWorkerId();
 
   const broker = await getBroker();
   const channel = await broker.connection.createChannel();
@@ -195,7 +198,7 @@ export async function drainQueues(options: DrainOptions): Promise<DrainReport> {
         const raw = await channel.get(names(queue, broker.config).work, { noAck: false });
         if (!raw) continue;
         got += 1;
-        await settle(channel, raw, () => handleDelivery(queue, raw, options.handlers), report);
+        await settle(channel, raw, () => handleDelivery(queue, raw, options.handlers, consumer), report);
       }
       if (got > 0) {
         quietSince = null;
@@ -311,8 +314,8 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       await declareQueue(broker, queue);
       const { consumerTag } = await channel.consume(names(queue, broker.config).work, (raw) => {
         if (!raw) return; // consumidor cancelado pelo broker (fila apagada)
-        const task = settle(channel, raw, () => handleDelivery(queue, raw, options.handlers), report).finally(() =>
-          inFlight.delete(task),
+        const task = settle(channel, raw, () => handleDelivery(queue, raw, options.handlers, workerId), report).finally(
+          () => inFlight.delete(task),
         );
         inFlight.add(task);
       });

@@ -22,7 +22,7 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import { after, beforeEach, describe, it } from "node:test";
-import { and, eq, gt, inArray, isNotNull, ne } from "drizzle-orm";
+import { eq, inArray, like } from "drizzle-orm";
 import { db } from "@/db";
 import { cartItems, coupons, notifications, orders, products, sagas } from "@/db/schema";
 import { enqueue } from "@/queue";
@@ -37,11 +37,7 @@ beforeEach(resetDatabase);
 after(closeDatabase);
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
-/** O lease padrão de produção (`DEFAULT_SAGA_LEASE_MS`): o worker não muda. */
-const LEASE_MS = 30_000;
 const TERMINAL = ["completed", "compensated", "failed", "halted"];
-/** Quem segura a saga no backoff de um retry (não é um worker trabalhando). */
-const BACKOFF_HOLDER = "backoff";
 
 type Exit = { code: number | null; signal: NodeJS.Signals | null };
 type Worker = { child: ChildProcess; output: string[]; exited: Promise<Exit> };
@@ -100,25 +96,17 @@ async function waitUntilConsuming(worker: Worker, timeoutMs: number): Promise<vo
 }
 
 /**
- * Espera alguma saga ser pega DEPOIS de `since` — o worker da rodada está no
- * meio de um avanço. O dono gravado no lease não serve para separar: o
- * handler da fila não passa o id do worker. Quem pegou depois de `since` tem o
- * lease vencendo depois de `since + LEASE_MS`; o lease de um morto de antes,
- * não.
+ * Espera ESTE processo segurar o lease de uma saga: está no meio de um avanço.
+ * O dono do lease é o id do worker (`worker-<pid>-…`), não o de um morto de
+ * antes.
  */
-async function waitForFreshLease(since: number, timeoutMs: number): Promise<boolean> {
+async function waitForLeaseHeldBy(worker: Worker, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const [held] = await db
       .select({ id: sagas.id })
       .from(sagas)
-      .where(
-        and(
-          isNotNull(sagas.lockedBy),
-          ne(sagas.lockedBy, BACKOFF_HOLDER),
-          gt(sagas.leaseUntil, new Date(since + LEASE_MS)),
-        ),
-      )
+      .where(like(sagas.lockedBy, `worker-${worker.child.pid}-%`))
       .limit(1);
     if (held) return true;
     await sleep(2);
@@ -172,9 +160,8 @@ describe("caos — o worker morre no meio", () => {
     try {
       // Três rodadas: sobe um worker, espera ele pegar uma saga e mata.
       for (let round = 0; round < 3; round++) {
-        const since = Date.now();
         const worker = startStoreWorker();
-        if (await waitForFreshLease(since, 15_000)) killsMidAdvance += 1;
+        if (await waitForLeaseHeldBy(worker, 15_000)) killsMidAdvance += 1;
         assert.deepEqual(await kill(worker, "SIGKILL"), { code: null, signal: "SIGKILL" }, "morreu pelo SIGKILL");
         killed.push(worker);
       }
@@ -199,7 +186,7 @@ describe("caos — o worker morre no meio", () => {
       await kill(paymentsWorker, "SIGTERM");
       for (const worker of killed) await kill(worker, "SIGKILL");
     }
-    assert.ok(killsMidAdvance >= 1, "pelo menos uma morte caiu com o lease de uma saga na mão");
+    assert.ok(killsMidAdvance >= 1, "pelo menos uma morte caiu com o lease de uma saga na mão, em nome do worker");
 
     // --- o que tem que valer --------------------------------------------------
     const settled = await db.select().from(sagas).where(inArray(sagas.id, sagaIds));
