@@ -83,7 +83,7 @@ export default async function ServicesPage(props: PageProps<"/servicos">) {
           {PROCESS.map((p) => (
             <li key={p.step} className={`flex flex-col gap-3 p-6 ${gridCell}`}>
               <span className="font-mono text-3xl font-semibold text-primary">{p.step}</span>
-              <span className="display-4 text-[13px]">{p.title}</span>
+              <span className="display-4 display-4--compact">{p.title}</span>
               <p className="text-sm leading-relaxed text-foreground-muted">{p.text}</p>
             </li>
           ))}

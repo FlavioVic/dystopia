@@ -21,7 +21,7 @@ type Defaults = {
 
 const input =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors placeholder:text-foreground-muted focus:border-foreground";
-const label = "text-[11px] font-medium uppercase tracking-wide text-foreground-muted";
+const label = "text-fine font-medium uppercase tracking-wide text-foreground-muted";
 
 export function CouponForm({
   action,
@@ -57,7 +57,7 @@ export function CouponForm({
             className={`${input} font-mono uppercase`}
           />
           {errors.code ? (
-            <span id={fieldErrorId("code")} className="text-[11px] text-foreground">
+            <span id={fieldErrorId("code")} className="text-fine text-foreground">
               {errors.code}
             </span>
           ) : null}
@@ -91,7 +91,7 @@ export function CouponForm({
             className={input}
           />
           {errors.discountValue ? (
-            <span id={fieldErrorId("discountValue")} className="text-[11px] text-foreground">
+            <span id={fieldErrorId("discountValue")} className="text-fine text-foreground">
               {errors.discountValue}
             </span>
           ) : null}
@@ -109,7 +109,7 @@ export function CouponForm({
             className={input}
           />
           {errors.minOrder ? (
-            <span id={fieldErrorId("minOrder")} className="text-[11px] text-foreground">
+            <span id={fieldErrorId("minOrder")} className="text-fine text-foreground">
               {errors.minOrder}
             </span>
           ) : null}
@@ -126,12 +126,12 @@ export function CouponForm({
             className={input}
           />
           {errors.maxUsage ? (
-            <span id={fieldErrorId("maxUsage")} className="text-[11px] text-foreground">
+            <span id={fieldErrorId("maxUsage")} className="text-fine text-foreground">
               {errors.maxUsage}
             </span>
           ) : null}
           {mode === "edit" && defaults.usageCount != null ? (
-            <span className="text-[11px] text-foreground-muted">já usado {defaults.usageCount} vez(es)</span>
+            <span className="text-fine text-foreground-muted">já usado {defaults.usageCount} vez(es)</span>
           ) : null}
         </div>
 
@@ -147,7 +147,7 @@ export function CouponForm({
             className={input}
           />
           {errors.validFrom ? (
-            <span id={fieldErrorId("validFrom")} className="text-[11px] text-foreground">
+            <span id={fieldErrorId("validFrom")} className="text-fine text-foreground">
               {errors.validFrom}
             </span>
           ) : null}
@@ -165,7 +165,7 @@ export function CouponForm({
             className={input}
           />
           {errors.validUntil ? (
-            <span id={fieldErrorId("validUntil")} className="text-[11px] text-foreground">
+            <span id={fieldErrorId("validUntil")} className="text-fine text-foreground">
               {errors.validUntil}
             </span>
           ) : null}

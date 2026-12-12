@@ -25,7 +25,7 @@ export function VariantRow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 text-sm">
           <span className="font-medium">{variant.name}</span>
-          <span className="ml-2 font-mono text-[11px] text-foreground-muted">{variant.sku}</span>
+          <span className="ml-2 font-mono text-fine text-foreground-muted">{variant.sku}</span>
         </div>
         <div className="flex items-center gap-3 text-xs text-foreground-muted">
           <span className="tabular-nums">
@@ -57,7 +57,7 @@ export function VariantRow({
         </div>
       </div>
 
-      {error ? <p className="mt-2 text-[11px] text-foreground">{error}</p> : null}
+      {error ? <p className="mt-2 text-fine text-foreground">{error}</p> : null}
 
       {editing ? (
         <form action={formAction} className="mt-3 border-t border-border pt-3">

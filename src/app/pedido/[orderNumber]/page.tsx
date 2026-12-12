@@ -73,7 +73,7 @@ export default async function OrderPage(props: PageProps<"/pedido/[orderNumber]"
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
       <p className="label text-foreground-muted">Pedido / {order.orderNumber}</p>
-      <h1 className="display-2 mt-4 text-[26px] leading-[34px] sm:text-[40px] sm:leading-[48px]">{header.title}</h1>
+      <h1 className="display-2 mt-4">{header.title}</h1>
       {/* Região viva: a página se atualiza sozinha, e quando o pedido sai de
           "processando" a frase troca no mesmo elemento — o leitor de tela anuncia
           o desfecho sem a pessoa ter que procurar. */}

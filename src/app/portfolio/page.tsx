@@ -98,7 +98,7 @@ export default function PortfolioPage() {
         <Reveal className="flex flex-col items-start gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="label text-signal-text">Próximo projeto</p>
-            <p className="display-3 mt-3 text-[20px] leading-[28px]">O seu.</p>
+            <p className="display-3 display-3--compact mt-3">O seu.</p>
             <p className="mt-2 max-w-lg text-sm text-foreground-muted">
               Sistema web, loja, API ou automação. O escopo é definido antes da primeira linha de código.
             </p>

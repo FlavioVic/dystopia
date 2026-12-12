@@ -70,7 +70,7 @@ export default async function AboutPage() {
         <h2 className="label text-foreground-muted">O que a loja faz</h2>
         <div className={`mt-4 grid-cols-1 sm:grid-cols-2 ${gridFrame}`}>
           <div className={`flex min-w-0 flex-col gap-4 bg-background p-6 ${gridCell}`}>
-            <h3 className="display-4 text-[13px]">Hardware</h3>
+            <h3 className="display-4 display-4--compact">Hardware</h3>
             <p className="text-sm leading-relaxed text-foreground-muted">
               Peças com ficha técnica do fabricante, separadas por categoria.
             </p>
@@ -95,7 +95,7 @@ export default async function AboutPage() {
             </Link>
           </div>
           <div className={`flex min-w-0 flex-col gap-4 bg-background p-6 ${gridCell}`}>
-            <h3 className="display-4 text-[13px]">Serviços técnicos</h3>
+            <h3 className="display-4 display-4--compact">Serviços técnicos</h3>
             <ul className="flex flex-col gap-3">
               {/* Sem prefetch: o `?servico=` só pré-seleciona o campo do
                   formulário, e cada variante é um render inteiro de /servicos.
