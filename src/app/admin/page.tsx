@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/data/auth";
 import { getAdminStats, getRecentOrders } from "@/lib/data/admin";
 import { formatPriceCents } from "@/lib/format";
-import { ORDER_STATUS_LABELS, orderStatusClass, type OrderStatus } from "@/lib/order-status";
+import { ORDER_STATUS_LABELS, orderStatusClass, type OrderStatus } from "@/lib/domain/order-status";
 
 export const metadata: Metadata = { title: "Admin" };
 

@@ -3,7 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { removeVariant, type AdminFormState } from "@/lib/actions/admin";
 import { VariantFields, type VariantDefaults } from "@/components/admin/VariantFields";
-import { LOW_STOCK_MAX } from "@/lib/catalog-rules";
+import { LOW_STOCK_MAX } from "@/lib/domain/catalog-rules";
 import { formatPriceCents } from "@/lib/format";
 
 export function VariantRow({

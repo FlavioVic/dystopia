@@ -1,4 +1,4 @@
-import { describeCancellation } from "@/lib/order-status";
+import { describeCancellation } from "@/lib/domain/order-status";
 
 export type OrderTimelineEvent = {
   id: string;

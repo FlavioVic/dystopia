@@ -15,7 +15,7 @@ import { requestRefund } from "@/application/refunds";
 import { db } from "@/db";
 import { erasedOrders, orders, outbox, paymentLedgerEntries, paymentReconciliations, sagas } from "@/db/schema";
 import { computeAlerts, DEFAULT_THRESHOLDS } from "@/lib/observability";
-import type { Discrepancy } from "@/lib/payment-reconciliation";
+import type { Discrepancy } from "@/lib/domain/payment-reconciliation";
 import { purgeQueues } from "@/queue/broker";
 import { ALL_QUEUES } from "@/composition/worker";
 import { SAGA_QUEUE } from "@/saga/messaging";

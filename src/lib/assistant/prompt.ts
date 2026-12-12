@@ -8,7 +8,7 @@
  */
 
 import { formatPriceCents } from "@/lib/format";
-import { FLAT_SHIPPING_CENTS, FREE_SHIPPING_MIN_CENTS } from "@/lib/shipping";
+import { FLAT_SHIPPING_CENTS, FREE_SHIPPING_MIN_CENTS } from "@/lib/domain/shipping";
 import { SERVICES } from "@/lib/services-catalog";
 import { CONTACT_EMAIL } from "@/lib/site";
 

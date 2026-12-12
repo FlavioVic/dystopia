@@ -20,7 +20,7 @@
  */
 
 import { db } from "@/db";
-import { isOrderStatus, refundBlock } from "@/lib/order-status";
+import { isOrderStatus, refundBlock } from "@/lib/domain/order-status";
 import { CHECKOUT_SAGA_TYPE } from "@/saga/definitions/checkout";
 import { REFUND_SAGA_TYPE, refundReturns, type RefundSagaPayload } from "@/saga/definitions/refund";
 import { getSagaByCorrelationId } from "@/saga/store";

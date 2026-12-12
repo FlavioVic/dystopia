@@ -2,7 +2,7 @@ import { cache } from "react";
 import { and, eq, gte, isNull, lt, lte, ne, or, type SQL, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, coupons, products, productSearchDocument } from "@/db/schema";
-import type { Page } from "@/lib/pagination";
+import type { Page } from "@/lib/domain/pagination";
 import { toPrefixQuery } from "@/lib/search";
 
 const activeProduct = eq(products.isActive, true);

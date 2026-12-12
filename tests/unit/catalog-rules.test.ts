@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isLowStock, LOW_STOCK_MAX, priceChangeSince, unitPriceCents } from "@/lib/catalog-rules";
+import { isLowStock, LOW_STOCK_MAX, priceChangeSince, unitPriceCents } from "@/lib/domain/catalog-rules";
 
 /** Regras que a tela mostra e o servidor aplica — um lugar só para as duas. */
 describe("regras do catálogo", () => {

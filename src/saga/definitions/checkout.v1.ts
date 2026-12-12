@@ -12,7 +12,7 @@
  * sai do registry quando não houver mais saga v1 rodando.
  */
 
-import { describeCancellation } from "@/lib/order-status";
+import { describeCancellation } from "@/lib/domain/order-status";
 import { restoreCart } from "@/services/carts";
 import { markOrderCancelled } from "@/services/orders";
 import type { SagaDefinition } from "@/saga/types";

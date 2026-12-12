@@ -47,6 +47,9 @@ queue/                    fila genérica: outbox + relay, RabbitMQ, política
                           de retry (filas de espera com TTL), DLQ
 shared/errors.ts          taxonomia de erro (PermanentError x RetryableError),
                           usada por serviços, fila e saga
+lib/domain/*              regra pura, sem IO: dinheiro, frete, status do
+                          pedido, regras do catálogo, paginação, conciliação.
+                          Qualquer camada importa, o navegador inclusive
 db/                       schema Drizzle + pool + usuário do app (app-role.ts)
 ```
 
@@ -67,6 +70,10 @@ A dependência só aponta para baixo: **borda → aplicação → saga → servi
 - um **serviço** não importa outro serviço (quem compõe é a saga ou o caso de
   uso), não importa `next/*`, não importa `lib/actions`/`lib/data`/`components`
   nem `saga/` (a taxonomia de erro mora em `src/shared`);
+- **`lib/domain`** não importa nada de fora da própria pasta (nem `@/db`, nem
+  pacote, nem `node:*`). É o que servidor e navegador dividem sem levar IO
+  junto, e o resto de `lib/` fica para a borda (sessão, IP, mídia, actions,
+  dados, validação) e para o que é de apresentação (formato, SEO, rótulos);
 - a **fila** não conhece saga nenhuma em específico (só o registry de handlers)
   e não importa serviço nenhum;
 - uma **Server Action** não escreve no banco nem abre transação: valida (parser
@@ -218,7 +225,7 @@ dead-letter-exchange de volta para a de trabalho) e a DLQ `<p>.<fila>.dlq`. `<p>
     status grava um evento** (`order_events`) na mesma transação — é o
     histórico que o cliente vê; o motivo do cancelamento vai em código
     (`{ reason: "payment_declined" }`) e só a tela traduz (`describeCancellation`).
-    Máquina e evento moram em `src/lib/order-status.ts` + `services/orders`
+    Máquina e evento moram em `src/lib/domain/order-status.ts` + `services/orders`
     (`transitionOrder`, `markOrderCancelled`). Não faça `update orders set
     status` na mão: o pedido mudaria sem deixar histórico. `transitionOrder`
     grava com `WHERE status = <o que leu>` (escrita concorrente não é
@@ -231,7 +238,7 @@ dead-letter-exchange de volta para a de trabalho) e a DLQ `<p>.<fila>.dlq`. `<p>
     função sync vão para outro módulo. É por isso que validação de formulário
     mora em `lib/validation/*` (product, review, address, coupon, variant),
     regra pura de cupom em `services/coupons/rules.ts` e conversão de dinheiro
-    em `lib/money.ts` (nunca duplique `toCents`).
+    em `lib/domain/money.ts` (nunca duplique `toCents`).
 12. Toda Server Action do painel (`lib/actions/admin.ts`) começa com
     `ensureAdmin()`. Layout protegido não basta: Server Action é endpoint
     público. **Admin = papel admin E MFA confirmado** (`isAdmin` em
@@ -286,7 +293,7 @@ exposto como `parseXForm(formData)` → `FormResult` (`{ ok: true, values }` ou
 `{ ok: false, errors }` — o tipo não deixa usar valor sem checar `ok`). Teste
 unitário cobrindo os cantos; a Server Action só chama o parser + o serviço.
 
-**Listagem**: paginada (`lib/pagination.ts`, `?pagina=`) com `limit`/`offset` e
+**Listagem**: paginada (`lib/domain/pagination.ts`, `?pagina=`) com `limit`/`offset` e
 total por `count(*)`; página além da última é 404. Nunca carregue a tabela
 inteira para contar ou mostrar.
 
@@ -418,8 +425,8 @@ revise o SQL → `npm run db:migrate`. Nunca edite migration já aplicada.
   `src/lib/actions/*`. Página e componente (`.tsx`) não importam banco,
   Drizzle nem serviço — o teste de arquitetura cobra.
 - Regra que a tela também precisa mostrar (teto por item, estoque baixo,
-  preço da variante, frete) mora num módulo puro (`lib/catalog-rules.ts`,
-  `lib/shipping.ts`) que servidor e navegador importam — nunca uma cópia no
+  preço da variante, frete) mora num módulo puro (`lib/domain/catalog-rules.ts`,
+  `lib/domain/shipping.ts`) que servidor e navegador importam — nunca uma cópia no
   componente.
 
 ## Pegadinhas conhecidas
@@ -466,13 +473,12 @@ Da revisão de arquitetura (nota 9/10). São refinamentos, não dívida — e ca
 é um PR próprio, para não poluir diffs em paralelo. As contagens são de quando
 a revisão foi feita: meça de novo antes de começar. Em ordem de retorno:
 
-- **P1 — separar `src/lib/` por camada.** Hoje a pasta mistura porta de borda
-  (`actions/`, `data/`, `assistant/`, `validation/`, `session`, `request-ip`,
-  `media-storage`) com helper puro de domínio (`money`, `shipping`,
-  `pagination`, `order-status`, `catalog-rules`). Proposta: extrair os puros
-  para `src/lib/domain/`. *Blast radius* grande (`order-status` em 14 arquivos,
-  `shipping` em 10) e dois invariantes citam caminhos literais (`lib/money.ts`,
-  `src/lib/order-status.ts`) — por isso fica isolado.
+- ~~**P1 — separar `src/lib/` por camada**~~ — feito: a regra pura (`money`,
+  `shipping`, `order-status`, `catalog-rules`, `pagination`,
+  `payment-reconciliation`) mora em `src/lib/domain/`, e o teste de arquitetura
+  barra qualquer import dela para fora da pasta. O resto de `lib/` é borda
+  (sessão, IP, mídia, actions, dados, validação) ou apresentação (formato, SEO,
+  rótulos).
 - ~~**P2 — quebrar `src/saga/orchestrator.ts`**~~ — feito: o avanço ficou em
   `orchestrator.ts` (~390 linhas, com as invariantes no topo), e saíram dele
   `compensation.ts` (desfazer), `replies.ts` (respostas e prazos dos passos

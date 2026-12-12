@@ -6,8 +6,8 @@ import { useFocusFirstError } from "@/components/useFocusFirstError";
 import { useActionState, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { StripeCardField, type StripeCardHandle } from "@/components/StripeCardField";
 import { placeOrder, validateCoupon } from "@/lib/actions/checkout";
-import { shippingFor, type CouponResult } from "@/lib/shipping";
-import type { PriceChange } from "@/lib/catalog-rules";
+import { shippingFor, type CouponResult } from "@/lib/domain/shipping";
+import type { PriceChange } from "@/lib/domain/catalog-rules";
 import { formatPriceCents } from "@/lib/format";
 import { DemoAccountNotice } from "@/components/DemoAccountNotice";
 

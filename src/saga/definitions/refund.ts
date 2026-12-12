@@ -25,7 +25,7 @@
  * estorno, e fica no payload: mercadoria despachada não volta para o estoque.
  */
 
-import { refundReturnsGoods, type OrderStatus } from "@/lib/order-status";
+import { refundReturnsGoods, type OrderStatus } from "@/lib/domain/order-status";
 import { PermanentError } from "@/shared/errors";
 import type { LocalStepBody, RemoteStepBody, SagaDefinition, StatusResolution, StepContext } from "@/saga/types";
 import { releaseCoupon } from "@/services/coupons";

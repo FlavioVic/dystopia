@@ -6,7 +6,7 @@
  * Toda função checa `role = admin` antes de escrever (`ensureAdmin`) — o
  * layout protegido não basta, Server Action é endpoint público.
  * A validação do formulário de produto fica em `@/lib/validation/product`
- * (função pura, testada) e a transição de status em `@/lib/order-status`.
+ * (função pura, testada) e a transição de status em `@/lib/domain/order-status`.
  */
 
 import { randomUUID } from "node:crypto";
@@ -19,7 +19,7 @@ import { products } from "@/db/schema";
 import { getCurrentUser, isAdmin } from "@/lib/data/auth";
 import { mediaStorageFromEnv } from "@/lib/media-storage";
 import { IMAGE_CONTENT_TYPES, checkImageUpload } from "@/lib/product-media";
-import { isOrderStatus } from "@/lib/order-status";
+import { isOrderStatus } from "@/lib/domain/order-status";
 import { parseCouponForm } from "@/lib/validation/coupon";
 import { parseProductForm } from "@/lib/validation/product";
 import { parseVariantForm } from "@/lib/validation/variant";
