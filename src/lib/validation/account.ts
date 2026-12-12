@@ -3,7 +3,7 @@
  * exportar nada síncrono, então a validação mora aqui, testável.
  */
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { email, formStrings, MAX_NAME_LENGTH, parseForm, requiredText } from "./form";
 
 export const MIN_NAME_LENGTH = 2;

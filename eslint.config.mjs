@@ -13,6 +13,23 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-unused-vars": ["warn", { ignoreRestSiblings: true }],
     },
   },
+  {
+    // O zod passa por lib/zod.ts, que desliga o JIT dele (que testa eval e
+    // vira violação de CSP no navegador).
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/lib/zod.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            { name: "zod", message: 'Importe o z de "@/lib/zod" (sem JIT, sem eval barrado pela CSP).' },
+            { name: "zod/v4", message: 'Importe o z de "@/lib/zod" (sem JIT, sem eval barrado pela CSP).' },
+          ],
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

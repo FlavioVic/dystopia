@@ -3,13 +3,27 @@ import { expect, test as base, type Page } from "@playwright/test";
 
 /**
  * Todo teste falha se o navegador registrar erro: exceção de JavaScript,
- * `console.error` ou violação da CSP (que o Chrome reporta no console). É o
- * que garante que a CSP não quebrou nada que a pessoa não veria no teste.
+ * `console.error` ou violação da CSP. É o que garante que a CSP não quebrou
+ * nada que a pessoa não veria no teste.
+ *
+ * O Chrome põe no console a violação de um recurso barrado (script, frame,
+ * fetch), mas não a de um `eval` cujo erro o próprio código engoliu (era o
+ * zod testando `new Function` em toda página com formulário). Por isso a
+ * página também escuta o `securitypolicyviolation` e o repassa ao console. Só
+ * no documento da loja: os iframes do Stripe têm a CSP deles.
  */
 export const test = base.extend<{ browserErrors: string[] }>({
   browserErrors: [
     async ({ page }, use) => {
       const errors: string[] = [];
+      await page.addInitScript(() => {
+        if (window.top !== window) return;
+        document.addEventListener("securitypolicyviolation", (event) => {
+          console.error(
+            `CSP: ${event.effectiveDirective} barrou ${event.blockedURI || "(inline)"} em ${event.sourceFile || location.pathname}`,
+          );
+        });
+      });
       page.on("pageerror", (error) => errors.push(`exceção: ${error.message}`));
       page.on("console", (message) => {
         // 404 de recurso é o próprio teste de 404 pedindo — não é erro de página.

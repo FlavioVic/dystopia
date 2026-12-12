@@ -3,7 +3,7 @@
  * daria 3, e nota não é campo para adivinhar.
  */
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { formStrings, optionalText, parseForm, wholeNumber } from "./form";
 
 export const MIN_RATING = 1;

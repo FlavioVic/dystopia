@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildCsp } from "@/lib/csp";
+import { z } from "@/lib/zod";
 import { config } from "@/proxy";
 
 function directive(csp: string, name: string): string[] {
@@ -47,6 +48,35 @@ describe("CSP", () => {
     }
     for (const asset of ["/portfolio/tracer.webp", "/images/products/gpu.webp", "/api/assistente", "/favicon.ico"]) {
       assert.ok(!matches.test(asset), `${asset} não renderiza HTML`);
+    }
+  });
+
+  it("o zod da aplicação valida sem new Function (eval que a CSP barra no navegador)", () => {
+    const original = globalThis.Function;
+    let evals = 0;
+    globalThis.Function = new Proxy(original, {
+      construct(target, args, newTarget) {
+        evals += 1;
+        return Reflect.construct(target, args, newTarget);
+      },
+    });
+    const parse = () => {
+      const schema = z.object({ nome: z.string().min(1), quantidade: z.number().int() });
+      assert.deepEqual(schema.parse({ nome: "RTX", quantidade: 2 }), { nome: "RTX", quantidade: 2 });
+      assert.equal(schema.safeParse({ nome: "", quantidade: 1.5 }).success, false);
+    };
+    try {
+      parse();
+      assert.equal(evals, 0, "lib/zod.ts liga o jitless");
+
+      // Controle: com o JIT ligado o mesmo parse usa new Function, então o
+      // espião enxerga o que a CSP barraria.
+      z.config({ jitless: false });
+      parse();
+      assert.ok(evals > 0, "o espião pega o new Function do JIT");
+    } finally {
+      z.config({ jitless: true });
+      globalThis.Function = original;
     }
   });
 });

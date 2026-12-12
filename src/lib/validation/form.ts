@@ -8,7 +8,7 @@
  * conversão — vazio não é zero, "19,90" é 1990 centavos.
  */
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { toCents } from "@/lib/money";
 
 export type FormResult<T> =
