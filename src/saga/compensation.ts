@@ -17,7 +17,9 @@ import { isSkipped, type Context } from "./step-rules";
 import {
   countCompensationAttempt,
   finishStep,
+  holdLease,
   holdUntil,
+  LeaseLostError,
   markFailed,
   markWaiting,
   recordStepError,
@@ -45,12 +47,13 @@ export async function compensate(
   },
 ): Promise<AdvanceOutcome> {
   const { now, reason, code, context, maxAttempts } = options;
+  const holder = options.workerId;
   const byName = new Map(definition.steps.map((step) => [step.name, step] as const));
 
   // Desfazer remoto em andamento: não compensa o passo anterior por cima.
   const waitingRow = options.stepRows.find((row) => row.status === "waiting");
   if (waitingRow) {
-    await releaseLease(saga.id, now);
+    await releaseLease(saga.id, holder, now);
     return { status: "waiting", step: waitingRow.name };
   }
 
@@ -74,11 +77,12 @@ export async function compensate(
     if (step && isRemoteStep(step) && step.compensateRequest && !isSkipped(row.output)) {
       const request = step.compensateRequest(ctx);
       await db.transaction(async (tx) => {
+        await holdLease(tx, saga.id, holder);
         await markWaiting(tx, saga.id, step, now);
         await dispatchStepRequest(tx, { sagaId: saga.id, step: row.name, phase: "compensate", request, maxAttempts });
         await writeSaga(tx, saga.id, { updatedAt: now });
       });
-      await releaseLease(saga.id, now);
+      await releaseLease(saga.id, holder, now);
       logger.debug("compensação remota enviada, aguardando resposta", { sagaId: saga.id, step: row.name });
       return { status: "waiting", step: row.name };
     }
@@ -87,16 +91,18 @@ export async function compensate(
     // que passa do máximo não roda (as anteriores morreram no meio).
     if (attempt > maxAttempts) {
       const fatal = `compensação de ${row.name} falhou: ${attempt - 1} tentativas terminaram sem resultado`;
-      await markFailed(saga.id, fatal, now);
+      await markFailed(saga.id, holder, fatal, now);
       logger.error("saga precisa de intervenção manual", { sagaId: saga.id, step: row.name, error: fatal });
       return { status: "failed", reason: fatal };
     }
     await db.transaction(async (tx) => {
+      await holdLease(tx, saga.id, holder);
       await countCompensationAttempt(tx, saga.id, row.name, attempt);
     });
 
     try {
       await db.transaction(async (tx) => {
+        await holdLease(tx, saga.id, holder);
         const skipped = isSkipped(row.output);
         if (step && !isRemoteStep(step) && step.compensate && !skipped) {
           await step.compensate(ctx, tx);
@@ -107,14 +113,16 @@ export async function compensate(
       });
       logger.debug("passo compensado", { sagaId: saga.id, step: row.name });
     } catch (error) {
+      if (error instanceof LeaseLostError) throw error;
       const message = errorMessage(error);
 
       if (attempt < maxAttempts) {
         const runAt = nextRunAt(attempt, now, options.backoff);
         await db.transaction(async (tx) => {
+          await holdLease(tx, saga.id, holder);
           await recordStepError(tx, saga.id, row.name, message);
         });
-        await holdUntil(saga.id, runAt, message);
+        await holdUntil(saga.id, holder, runAt, message);
         logger.warn("compensação falhou, vai tentar de novo", {
           sagaId: saga.id,
           step: row.name,
@@ -125,13 +133,14 @@ export async function compensate(
       }
 
       const fatal = `compensação de ${row.name} falhou: ${message}`;
-      await markFailed(saga.id, fatal, now);
+      await markFailed(saga.id, holder, fatal, now);
       logger.error("saga precisa de intervenção manual", { sagaId: saga.id, step: row.name, error: message });
       return { status: "failed", reason: fatal };
     }
   }
 
   await db.transaction(async (tx) => {
+    await holdLease(tx, saga.id, holder);
     if (definition.onCompensated) {
       await definition.onCompensated(
         { sagaId: saga.id, correlationId: saga.correlationId, payload, context, attempt: 1 },

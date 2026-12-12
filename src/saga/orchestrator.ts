@@ -12,6 +12,12 @@
  *    embora. Lease vencido é liberado pela reconciliação, então worker morto
  *    não trava o fluxo. Em retry com backoff a saga SEGURA o lease até a hora
  *    do retry: mensagem duplicada que chegue antes não roda o passo cedo.
+ *    **Fencing**: lease vencido não avisa quem o tinha. Um executor que sumiu
+ *    além do prazo (processo pausado, rede parada) e volta não sabe que outro
+ *    assumiu. Por isso toda transação de quem executa começa com `holdLease`
+ *    (trava a linha da saga e confere o dono), e toda gravação avulsa filtra
+ *    por `locked_by`. Quem perdeu o lease é barrado (`LeaseLostError`) e
+ *    devolve `busy`, sem soltar o lease de quem assumiu.
  * 2. **Passo = transação**: `invoke()` e a gravação do log do passo
  *    (`saga_steps`) commitam juntos. Se o passo falha, nada dele fica.
  * 3. **Idempotência**: passo com log `completed` nunca roda de novo — é assim
@@ -37,6 +43,7 @@
  * `step-rules.ts` tem as regras puras dos passos.
  */
 
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { db } from "@/db";
 import { sagas } from "@/db/schema";
@@ -50,7 +57,9 @@ import { legacyFailureCode, mergeOutput, outputCode, stepMaxAttempts, type Conte
 import {
   BACKOFF_HOLDER,
   finishStep,
+  holdLease,
   holdUntil,
+  LeaseLostError,
   loadSteps,
   markFailed,
   markWaiting,
@@ -94,6 +103,11 @@ export type AdvanceOptions = {
 
 export const DEFAULT_SAGA_LEASE_MS = 30_000;
 
+/** Executor sem worker (testes, ferramentas de operação): um nome por chamada. */
+function inlineWorkerId(): string {
+  return `inline-${randomUUID().slice(0, 8)}`;
+}
+
 /** Status em que nada avança sozinho (`halted` só sai com `resumeSaga`). */
 const SETTLED_STATUSES = ["completed", "compensated", "failed", "halted"] as const;
 
@@ -103,7 +117,8 @@ const GENERIC_FAILURE = "Não foi possível concluir.";
 export const ATTEMPTS_EXHAUSTED = "attempts_exhausted";
 
 export async function advanceSaga(sagaId: string, options: AdvanceOptions = {}): Promise<AdvanceOutcome> {
-  const workerId = options.workerId ?? "inline";
+  // Cada executor tem nome próprio: é o nome que o fencing confere.
+  const workerId = options.workerId ?? inlineWorkerId();
   const now = options.now ?? new Date();
   const leaseUntil = new Date(now.getTime() + (options.leaseMs ?? DEFAULT_SAGA_LEASE_MS));
 
@@ -137,7 +152,7 @@ export async function advanceSaga(sagaId: string, options: AdvanceOptions = {}):
   const definition = getSagaDefinition(saga.type, saga.definitionVersion);
   if (!definition) {
     const reason = `Saga desconhecida: ${saga.type} v${saga.definitionVersion}`;
-    await markFailed(saga.id, reason, now);
+    await markFailed(saga.id, workerId, reason, now);
     return { status: "failed", reason };
   }
 
@@ -146,16 +161,23 @@ export async function advanceSaga(sagaId: string, options: AdvanceOptions = {}):
     payload = definition.parsePayload(saga.payload) as never;
   } catch (error) {
     const reason = errorMessage(error);
-    await markFailed(saga.id, `Payload inválido: ${reason}`, now);
+    await markFailed(saga.id, workerId, `Payload inválido: ${reason}`, now);
     return { status: "failed", reason };
   }
 
   try {
     return await execute(saga, definition, payload, { ...options, workerId, now });
   } catch (error) {
+    if (error instanceof LeaseLostError) {
+      // O lease venceu no meio (processo pausado, rede parada) e outro
+      // executor assumiu: o que este ia gravar foi barrado, e quem assumiu
+      // termina. Nada a soltar — o lease não é mais deste.
+      logger.warn("perdeu o lease no meio do avanço; quem assumiu segue", { sagaId: saga.id, workerId });
+      return { status: "busy", retryAt: now };
+    }
     // Falha fora do fluxo previsto (bug, banco fora): solta o lease para não
     // travar a saga e deixa o retry da fila cuidar.
-    await releaseLease(saga.id, now);
+    await releaseLease(saga.id, workerId, now);
     logger.error("falha inesperada ao avançar saga", {
       sagaId: saga.id,
       error: errorMessage(error),
@@ -171,6 +193,7 @@ async function execute(
   options: AdvanceOptions & { workerId: string; now: Date },
 ): Promise<AdvanceOutcome> {
   const { now } = options;
+  const holder = options.workerId;
   const maxAttempts = definition.maxAttemptsPerStep ?? DEFAULT_MAX_ATTEMPTS_PER_STEP;
   const attemptsFor = (step: SagaStep<never>) => stepMaxAttempts(definition, step);
   const steps = definition.steps;
@@ -191,6 +214,7 @@ async function execute(
   const beginCompensation = async (code: string, message: string): Promise<AdvanceOutcome> => {
     const reason = definition.describeFailure?.(code) ?? GENERIC_FAILURE;
     await db.transaction(async (tx) => {
+      await holdLease(tx, saga.id, holder);
       await writeSaga(tx, saga.id, {
         status: "compensating",
         failureCode: code,
@@ -212,6 +236,7 @@ async function execute(
   // até alguém corrigir a causa e retomar.
   const halt = async (step: SagaStep<never>, code: string, message: string): Promise<AdvanceOutcome> => {
     await db.transaction(async (tx) => {
+      await holdLease(tx, saga.id, holder);
       await writeSaga(tx, saga.id, {
         status: "halted",
         lastError: `${code}: ${message}`,
@@ -252,7 +277,7 @@ async function execute(
     if (existing?.status === "completed") {
       context = mergeOutput(context, existing.output);
       currentStep += 1;
-      await persistProgress(saga.id, currentStep, context, now);
+      await persistProgress(saga.id, holder, currentStep, context, now);
       continue;
     }
 
@@ -261,6 +286,7 @@ async function execute(
 
     if (step.skip?.(ctx)) {
       await db.transaction(async (tx) => {
+        await holdLease(tx, saga.id, holder);
         await upsertStep(tx, saga.id, step, currentStep, attempt, now);
         await finishStep(tx, saga.id, step.name, "completed", { skipped: true }, now);
         currentStep += 1;
@@ -272,7 +298,7 @@ async function execute(
 
     if (isRemoteStep(step)) {
       if (existing?.status === "waiting") {
-        await releaseLease(saga.id, now);
+        await releaseLease(saga.id, holder, now);
         return { status: "waiting", step: step.name };
       }
 
@@ -290,6 +316,7 @@ async function execute(
       // Outbox: o passo vira `waiting` e o comando entra na fila na mesma
       // transação — ou os dois existem, ou nenhum.
       await db.transaction(async (tx) => {
+        await holdLease(tx, saga.id, holder);
         await upsertStep(tx, saga.id, step, currentStep, attempt, now);
         await markWaiting(tx, saga.id, step, now);
         await dispatchStepRequest(tx, {
@@ -301,7 +328,7 @@ async function execute(
         });
         await writeSaga(tx, saga.id, { updatedAt: now });
       });
-      await releaseLease(saga.id, now);
+      await releaseLease(saga.id, holder, now);
       logger.debug("passo remoto enviado, aguardando resposta", { sagaId: saga.id, step: step.name });
       return { status: "waiting", step: step.name };
     }
@@ -313,6 +340,7 @@ async function execute(
     if (attempt > attemptsFor(step)) {
       const message = `${step.name}: ${attempt - 1} tentativas terminaram sem resultado (o executor caiu no meio).`;
       await db.transaction(async (tx) => {
+        await holdLease(tx, saga.id, holder);
         await finishStep(tx, saga.id, step.name, "failed", null, new Date(), message);
       });
       logger.error("passo esgotou as tentativas sem resultado", { sagaId: saga.id, step: step.name });
@@ -322,11 +350,13 @@ async function execute(
 
     // Tentativa é registrada ANTES de executar (invariante 4).
     await db.transaction(async (tx) => {
+      await holdLease(tx, saga.id, holder);
       await upsertStep(tx, saga.id, step, currentStep, attempt, now);
     });
 
     try {
       const nextContext = await db.transaction(async (tx) => {
+        await holdLease(tx, saga.id, holder);
         const output = await step.invoke(ctx, tx);
         const merged = mergeOutput(context, output);
         await finishStep(tx, saga.id, step.name, "completed", output ?? null, new Date());
@@ -339,17 +369,19 @@ async function execute(
       stepRows = await loadSteps(saga.id);
       logger.debug("passo concluído", { sagaId: saga.id, step: step.name, attempt });
     } catch (error) {
+      if (error instanceof LeaseLostError) throw error;
       const code = errorCode(error);
       const message = errorMessage(error);
       const canRetry = isRetryable(error) && attempt < attemptsFor(step);
 
       await db.transaction(async (tx) => {
+        await holdLease(tx, saga.id, holder);
         await finishStep(tx, saga.id, step.name, canRetry ? "pending" : "failed", null, new Date(), message);
       });
 
       if (canRetry) {
         const runAt = nextRunAt(attempt, now, options.backoff);
-        await holdUntil(saga.id, runAt, message);
+        await holdUntil(saga.id, holder, runAt, message);
         logger.warn("passo falhou, vai tentar de novo", {
           sagaId: saga.id,
           step: step.name,
@@ -374,6 +406,7 @@ async function execute(
   }
 
   await db.transaction(async (tx) => {
+    await holdLease(tx, saga.id, holder);
     await writeSaga(tx, saga.id, {
       status: "completed",
       currentStep,
