@@ -324,6 +324,12 @@ revise o SQL → `npm run db:migrate`. Nunca edite migration já aplicada.
   stack, `STRIPE_PUBLISHABLE_KEY`/`STRIPE_SECRET_KEY` de teste no `.env`; no
   CI, secrets do repositório. A fixture ignora só falha de REDE para domínio
   do Stripe (antifraude bloqueado por DNS/adblock), nunca violação de CSP.
+- `tests/integration/chaos-worker.test.ts` — caos: sobe o worker de verdade
+  (o processo do `npm run worker`), mata com SIGKILL no meio de um avanço,
+  publica avanços em dobro e deixa dois workers disputando as filas; no fim,
+  cada efeito (estoque, cupom, cobrança, e-mail, carrinho) aconteceu uma vez
+  e nada sobrou em fila. Leva ~35 s, porque espera o lease do morto vencer
+  (30 s, o de produção).
 - `tests/integration/migrations.test.ts` — migration que transforma DADO
   ganha teste: banco descartável, aplica até a anterior, insere dados no
   formato antigo, aplica e confere.

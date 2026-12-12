@@ -184,7 +184,9 @@ O runner cria e migra um banco próprio (`dystopia_test`) e isola as filas num
 prefixo próprio, com filas de espera de milissegundos — o retry passa de
 verdade pelo broker. Os testes verificam efeito, não chamada: depois de um
 caminho triste, a asserção é "o estoque voltou, a cobrança foi estornada, o
-pedido está cancelado".
+pedido está cancelado". Um teste de caos sobe o worker como processo, mata com
+SIGKILL no meio de um avanço e publica avanços em dobro: toda saga termina, e
+cada efeito acontece uma vez só.
 
 Os testes de navegador cobrem também as bordas do storefront público: a
 compensação da saga quando o gateway fica fora do ar (`unavailable` — a fila
