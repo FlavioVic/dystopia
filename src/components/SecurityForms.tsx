@@ -2,6 +2,7 @@
 
 import { useActionState, useRef } from "react";
 import {
+  Field,
   FormAlert,
   buttonSecondary,
   fieldA11y,
@@ -13,13 +14,61 @@ import {
 import { RecoveryCodes } from "@/components/RecoveryCodes";
 import { useFocusFirstError } from "@/components/useFocusFirstError";
 import {
+  changeAccountPassword,
   newRecoveryCodes,
   replaceAuthenticator,
   signOutOtherDevices,
+  type ChangePasswordState,
   type RecoveryCodesState,
   type ReplaceAuthenticatorState,
   type SessionsState,
 } from "@/lib/actions/security";
+
+/** Trocar a senha estando logado: a atual e a nova duas vezes. Os outros aparelhos saem. */
+export function ChangePasswordForm() {
+  const [state, formAction, pending] = useActionState<ChangePasswordState, FormData>(changeAccountPassword, undefined);
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusFirstError(formRef, state);
+  // `key` muda a cada troca feita: o formulário volta vazio (senha não fica no campo).
+  return (
+    <form key={state?.done} ref={formRef} action={formAction} className="flex flex-col gap-4" noValidate>
+      {state?.done ? (
+        <p role="status" className="text-sm text-foreground">
+          {state.done}
+        </p>
+      ) : null}
+      {state?.message ? <FormAlert>{state.message}</FormAlert> : null}
+      <Field
+        id="current-password"
+        label="Senha atual"
+        name="current"
+        type="password"
+        autoComplete="current-password"
+        error={state?.errors?.current}
+      />
+      <Field
+        id="new-password"
+        label="Senha nova"
+        name="password"
+        type="password"
+        autoComplete="new-password"
+        placeholder="Mín. 8 caracteres"
+        error={state?.errors?.password}
+      />
+      <Field
+        id="confirm-password"
+        label="Repita a senha nova"
+        name="confirm"
+        type="password"
+        autoComplete="new-password"
+        error={state?.errors?.confirm}
+      />
+      <button type="submit" disabled={pending} className={`self-start ${buttonSecondary}`}>
+        {pending ? "Trocando…" : "Trocar a senha"}
+      </button>
+    </form>
+  );
+}
 
 export function SignOutOthersForm() {
   const [state, formAction, pending] = useActionState<SessionsState, FormData>(signOutOtherDevices, undefined);

@@ -1,20 +1,23 @@
 "use server";
 
 /**
- * Segurança da conta (`/conta/seguranca`): sair dos outros aparelhos e o
- * autenticador do admin. O autenticador fica só para admin de propósito: a
+ * Segurança da conta (`/conta/seguranca`): trocar a senha, sair dos outros
+ * aparelhos e o autenticador do admin. O autenticador fica só para admin de propósito: a
  * conta demo de cliente tem senha pública, e qualquer visitante que ligasse
  * MFA nela trancaria todos os outros para fora.
  */
 
 import QRCode from "qrcode";
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { confirmMfaEnrollment as enableMfa, limitSecondFactor } from "@/application/mfa";
+import { changePassword } from "@/application/password-change";
 import { db } from "@/db";
 import { retryMessage } from "@/lib/action-limits";
 import { getCurrentUser, type CurrentUser } from "@/lib/data/auth";
 import { readKnownDeviceToken } from "@/lib/known-device";
 import { getRequestIp } from "@/lib/request-ip";
+import { parseChangePasswordForm } from "@/lib/validation/account";
 import { readSessionToken } from "@/lib/session";
 import { PermanentError } from "@/shared/errors";
 import { beginEnrollment, regenerateRecoveryCodes, removeAuthenticator } from "@/services/mfa";
@@ -31,12 +34,55 @@ export async function signOutOtherDevices(): Promise<SessionsState> {
   const token = await readSessionToken();
   if (!user || !token) redirect("/entrar");
   const removed = await revokeOtherSessions(db, user.id, token);
+  // A contagem de sessões da página muda junto.
+  refresh();
   return {
     message:
       removed === 0
         ? "Nenhum outro aparelho estava conectado."
         : `${removed} ${removed === 1 ? "sessão encerrada" : "sessões encerradas"}.`,
   };
+}
+
+export type ChangePasswordState =
+  { done?: string; message?: string; errors?: { current?: string; password?: string; confirm?: string } } | undefined;
+
+export async function changeAccountPassword(
+  _prev: ChangePasswordState,
+  formData: FormData,
+): Promise<ChangePasswordState> {
+  const user = await getCurrentUser();
+  const token = await readSessionToken();
+  if (!user || !token) redirect("/entrar");
+
+  const parsed = parseChangePasswordForm(formData);
+  if (!parsed.ok) return { errors: parsed.errors };
+
+  const result = await changePassword({
+    userId: user.id,
+    email: user.email,
+    currentSessionToken: token,
+    currentPassword: parsed.values.current,
+    newPassword: parsed.values.password,
+  });
+  if (result.ok) {
+    refresh();
+    const others =
+      result.otherSessionsEnded === 0
+        ? "Nenhum outro aparelho estava conectado"
+        : `${result.otherSessionsEnded} ${result.otherSessionsEnded === 1 ? "outro aparelho saiu" : "outros aparelhos saíram"}`;
+    return { done: `Senha trocada. ${others}; este continua conectado.` };
+  }
+  switch (result.reason) {
+    case "demo-account":
+      return { message: "A conta demo não troca de senha: ela está publicada para qualquer visitante entrar." };
+    case "limited":
+      return { message: retryMessage(result.retryAfterSeconds) };
+    case "wrong-password":
+      return { errors: { current: "A senha atual não confere." } };
+    case "breached":
+      return { errors: { password: result.message } };
+  }
 }
 
 export type MfaStartState = { qrDataUrl: string; manualKey: string } | { message: string } | undefined;

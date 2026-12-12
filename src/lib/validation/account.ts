@@ -71,3 +71,23 @@ const resetPasswordSchema = z
 export function parseResetPasswordForm(formData: FormData) {
   return parseForm(resetPasswordSchema, formStrings(formData, ["token", "password", "confirm"]));
 }
+
+const changePasswordSchema = z
+  .object({
+    current: z.string().min(1, "Informe a senha atual."),
+    password: newPassword,
+    confirm: z.string(),
+  })
+  .refine((values) => values.password === values.confirm, {
+    path: ["confirm"],
+    message: "As duas senhas não são iguais.",
+  })
+  .refine((values) => values.password !== values.current, {
+    path: ["password"],
+    message: "A senha nova é igual à atual.",
+  });
+
+/** Troca estando logado: a senha atual, e a nova (regra do cadastro) duas vezes. */
+export function parseChangePasswordForm(formData: FormData) {
+  return parseForm(changePasswordSchema, formStrings(formData, ["current", "password", "confirm"]));
+}
