@@ -304,7 +304,11 @@ para o admin:
 - o mesmo código não entra duas vezes, nem em dois logins simultâneos
   (`UPDATE` condicional no passo de 30 s usado);
 - 10 códigos de recuperação de uso único (só o hash fica no banco);
-- limite de 5 tentativas a cada 15 min e 20 por dia, por conta.
+- limite de 5 tentativas a cada 15 min e 20 por dia, por origem, no desenho
+  da decisão 18: navegador desconhecido divide o contador da conta; o
+  navegador onde o dono já passou pelo código tem o dele; o código de
+  recuperação (80 bits) conta por IP. Quem tem só a senha não tranca o dono
+  (achado 16 de [`SEGURANCA.md`](SEGURANCA.md)).
 
 O TOTP é o algoritmo do RFC em cima do HMAC do `node:crypto`, testado com os
 vetores do próprio RFC. Só o admin tem MFA: a conta demo de cliente tem senha
@@ -348,8 +352,9 @@ em memória seria dividido entre instâncias, e o limite não valeria.
 
 **Decisão.** Contador no Postgres com `UPSERT` atômico
 (`services/rate-limit`): login (10 / 15 min por IP), cadastro (5 / h por IP),
-MFA (por conta), checkout, cupom, carrinho. O login também tem limite por
-conta (decisão 18). O IP só vem de header escrito pela borda da Vercel ou pelo
+MFA (por origem), checkout, cupom, carrinho, assistente (por IP e um teto do
+site por dia, que segura a conta do provedor do modelo). O login também tem
+limite por conta (decisão 18). O IP só vem de header escrito pela borda da Vercel ou pelo
 proxy próprio — o cliente não forja um contador novo.
 
 **Alternativa.** Redis (Upstash): mais rápido, mas mais um serviço para um
@@ -454,7 +459,12 @@ Detalhes que fecham os buracos:
 - a chave do contador leva o hash do e-mail, não o e-mail;
 - o cookie não autentica nada: só escolhe o contador. Ele tem o mesmo desenho
   da sessão (32 bytes aleatórios no cookie, SHA-256 no banco), dura 180 dias
-  sem uso e some com a conta;
+  sem uso e some com a conta e com a troca de senha (um cookie copiado não
+  fica fora do limite da conta para chutar a senha nova);
+- o código do autenticador usa o mesmo remédio (decisão 10), com uma marca
+  a mais: só o navegador que já passou pelo código (`second_factor_at`) tem
+  contador próprio. A senha ou o link de redefinição não bastam, senão cada
+  redefinição daria um contador novo a quem tem a senha e o e-mail;
 - a conta demo fica fora do limite por conta: a senha dela está publicada, não
   há o que proteger, e trancá-la só atrapalharia quem visita.
 
@@ -491,9 +501,10 @@ o painel tomaria a conta.
   anterior;
 - **este e-mail não passa pela outbox**: sai direto pelo provedor
   (`notifications/direct.ts`), sem ser gravado;
-- trocar a senha derruba todos os logins abertos e torna o navegador
-  conhecido (decisão 18). Não entra sozinho: a pessoa faz login, com o código
-  do autenticador se tiver;
+- trocar a senha derruba todos os logins abertos, esquece os aparelhos
+  conhecidos e torna este navegador conhecido (decisão 18), tudo na mesma
+  transação. Não entra sozinho: a pessoa faz login, com o código do
+  autenticador se tiver;
 - limite por IP e por e-mail (ninguém lota a caixa de alguém), e a página do
   link leva `<meta name="referrer" content="no-referrer">` (`metadata.referrer`
   em `entrar/redefinir/page.tsx`), que nesta página vale por cima do

@@ -9,7 +9,8 @@ import { after, beforeEach, describe, it } from "node:test";
 import { eq, like } from "drizzle-orm";
 import { checkOperationalAlerts, notifyCriticalAlerts } from "@/composition/alerts";
 import { db } from "@/db";
-import { notifications, outbox, paymentReconciliations, sagas } from "@/db/schema";
+import { notifications, outbox, paymentReconciliations, rateLimits, sagas } from "@/db/schema";
+import { ASSISTANT_BUDGET, ASSISTANT_BUDGET_KEY } from "@/lib/assistant/budget";
 import type { Alert } from "@/lib/observability";
 import { NOTIFICATION_DELIVER, operationalAlertDedupeKey } from "@/services/notifications";
 import { closeDatabase, resetDatabase } from "../helpers/db";
@@ -130,5 +131,35 @@ describe("alerta da operação por e-mail", () => {
     const [row] = await opsNotifications();
     assert.equal(row.dedupeKey, operationalAlertDedupeKey("charge-without-order", "2026-12-10"));
     assert.match(row.body, /DYS-2026-000042/);
+  });
+
+  it("do banco ao e-mail: o teto do assistente esgotado vira alerta crítico", async () => {
+    await db
+      .insert(rateLimits)
+      .values({ key: ASSISTANT_BUDGET_KEY, hits: ASSISTANT_BUDGET.limit, windowStartedAt: new Date() });
+
+    const report = await checkOperationalAlerts({ now: NOW, recipient: ADMIN });
+
+    assert.ok("notified" in report, "a verificação não falhou");
+    assert.deepEqual(report.notified, ["assistant-budget"]);
+    const [row] = await opsNotifications();
+    assert.equal(row.dedupeKey, operationalAlertDedupeKey("assistant-budget", "2026-12-10"));
+    assert.match(row.subject, /Assistente/);
+  });
+
+  it("teto do assistente com folga, ou janela vencida, não alerta", async () => {
+    await db
+      .insert(rateLimits)
+      .values({ key: ASSISTANT_BUDGET_KEY, hits: ASSISTANT_BUDGET.limit - 1, windowStartedAt: new Date() });
+    const withRoom = await checkOperationalAlerts({ now: NOW, recipient: ADMIN });
+    await db
+      .update(rateLimits)
+      .set({ hits: ASSISTANT_BUDGET.limit, windowStartedAt: new Date(Date.now() - 25 * 60 * 60_000) })
+      .where(eq(rateLimits.key, ASSISTANT_BUDGET_KEY));
+    const expired = await checkOperationalAlerts({ now: NOW, recipient: ADMIN });
+
+    assert.ok("critical" in withRoom && "critical" in expired);
+    assert.deepEqual(withRoom.critical, []);
+    assert.deepEqual(expired.critical, [], "janela de ontem: o teto já virou");
   });
 });

@@ -25,11 +25,18 @@ export type Alert = {
     | "stuck-sagas"
     | "charge-without-order"
     | "order-without-charge"
-    | "charge-stuck";
+    | "charge-stuck"
+    | "assistant-budget";
   level: AlertLevel;
   title: string;
   detail: string;
 };
+
+/**
+ * Uso do teto diário do assistente (`lib/assistant/budget.ts`). `null` quando
+ * não há janela aberta (ninguém conversou nas últimas 24 h, ou ele está desligado).
+ */
+export type AssistantBudgetUsage = { used: number; limit: number; resetsInSeconds: number };
 
 export type AlertThresholds = {
   /** Mensagem esperando publicação mais que isso = relay parado ou broker fora. */
@@ -107,8 +114,14 @@ export function computeAlerts(
   queue: Pick<QueueMetrics, "dead" | "broker" | "outbox" | "outboxesDown">,
   sagas: Pick<SagaMetrics, "stuck" | "overdueRemote"> & { failed: number; halted: number },
   thresholds: AlertThresholds = DEFAULT_THRESHOLDS,
-  reconciliation: ReconciliationInput = null,
+  extra: {
+    /** A última conciliação entre pagamentos e pedidos (`null` = ainda não rodou). */
+    reconciliation?: ReconciliationInput;
+    /** Uso do teto diário do assistente (`null` = sem janela aberta). */
+    assistant?: AssistantBudgetUsage | null;
+  } = {},
 ): Alert[] {
+  const { reconciliation = null, assistant = null } = extra;
   const alerts: Alert[] = [];
 
   if (sagas.halted > 0) {
@@ -180,6 +193,18 @@ export function computeAlerts(
       title: `${plural(queue.dead, "mensagem", "mensagens")} na DLQ`,
       detail:
         "Esgotaram as tentativas ou falharam de forma permanente. Veja o erro e reprocesse depois de corrigir a causa.",
+    });
+  }
+
+  // Crítico, e não aviso: o assistente está desligado para todo mundo até a
+  // janela virar, e só uma pessoa decide se é visita de verdade (subir o
+  // teto) ou abuso (o teto já está segurando a conta do provedor).
+  if (assistant && assistant.used >= assistant.limit) {
+    alerts.push({
+      id: "assistant-budget",
+      level: "critical",
+      title: `Assistente no teto do dia: ${assistant.limit} mensagens`,
+      detail: `Até o teto virar (em ${formatDuration(assistant.resetsInSeconds * 1_000)}), o assistente responde que volta mais tarde, sem chamar o provedor. Visita de verdade: suba ASSISTANT_DAILY_BUDGET. Abuso: o teto já está segurando a conta.`,
     });
   }
 

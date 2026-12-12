@@ -19,11 +19,13 @@
 
 import { latestPaymentReconciliation } from "@/application/payment-reconciliation";
 import { db } from "@/db";
+import { readAssistantBudget } from "@/lib/assistant/budget";
 import { createLogger } from "@/lib/logger";
 import {
   alertDay,
   computeAlerts,
   criticalAlerts,
+  DEFAULT_THRESHOLDS,
   HEALTH_WINDOWS,
   type Alert,
   type HealthWindow,
@@ -37,14 +39,16 @@ import { ALL_OUTBOXES, ALL_QUEUES } from "./worker";
 const logger = createLogger("alertas");
 
 /**
- * Métricas de saga e fila numa janela + os alertas que saem delas (e da
- * última conciliação entre pagamentos e pedidos, que o painel também resume).
+ * Métricas de saga e fila numa janela + os alertas que saem delas, da última
+ * conciliação entre pagamentos e pedidos (que o painel também resume) e do
+ * teto diário do assistente (o que segura a conta do provedor do modelo).
  */
 export async function readOperationalHealth(window: HealthWindow = "24h", now: Date = new Date()) {
-  const [sagaMetrics, queueMetrics, reconciliation] = await Promise.all([
+  const [sagaMetrics, queueMetrics, reconciliation, assistantBudget] = await Promise.all([
     getSagaMetrics(db, { since: new Date(now.getTime() - HEALTH_WINDOWS[window].ms), now }),
     getQueueMetrics(db, { queues: ALL_QUEUES, now, outboxes: ALL_OUTBOXES }),
     latestPaymentReconciliation(),
+    readAssistantBudget(),
   ]);
   const alerts = computeAlerts(
     queueMetrics,
@@ -54,8 +58,11 @@ export async function readOperationalHealth(window: HealthWindow = "24h", now: D
       failed: sagaMetrics.byStatus.failed ?? 0,
       halted: sagaMetrics.byStatus.halted ?? 0,
     },
-    undefined,
-    reconciliation ? { discrepancies: reconciliation.findings } : null,
+    DEFAULT_THRESHOLDS,
+    {
+      reconciliation: reconciliation ? { discrepancies: reconciliation.findings } : null,
+      assistant: assistantBudget,
+    },
   );
   return { window, sagas: sagaMetrics, queue: queueMetrics, reconciliation, alerts };
 }
