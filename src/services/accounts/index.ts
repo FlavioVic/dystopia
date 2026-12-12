@@ -61,6 +61,13 @@ export async function setPassword(executor: Executor, userId: string, password: 
   await executor.update(users).set({ passwordHash, updatedAt: new Date() }).where(eq(users.id, userId));
 }
 
+/** A senha confere com a da conta? (Troca de senha estando logado.) */
+export async function passwordMatches(executor: Executor, userId: string, password: string): Promise<boolean> {
+  const user = await executor.query.users.findFirst({ where: eq(users.id, userId), columns: { passwordHash: true } });
+  const matches = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+  return Boolean(user) && matches;
+}
+
 /** Conta dona do e-mail e da senha, ou `null` — sem dizer qual dos dois errou. */
 export async function verifyCredentials(
   executor: Executor,

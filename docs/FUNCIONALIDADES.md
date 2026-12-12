@@ -58,7 +58,7 @@ grade com régua, campos de formulário) mora em `src/components/Kit.tsx`.
 | `/conta` | Dados da conta e histórico de pedidos (com o status real de cada um); no fim, privacidade: baixar os dados e excluir a conta |
 | `/conta/dados` | Download em JSON de tudo o que a loja guarda sobre a pessoa (LGPD: acesso e portabilidade), sem o hash da senha; sem login, 401 |
 | `/conta/enderecos` | Agenda de endereços: cadastrar, definir padrão, remover |
-| `/conta/seguranca` | Quantas sessões estão abertas e "sair dos outros aparelhos"; para o admin, o autenticador (cadastro por QR, códigos de recuperação, trocar de celular) |
+| `/conta/seguranca` | Trocar a senha (com a atual: os outros aparelhos saem, este fica); quantas sessões estão abertas e "sair dos outros aparelhos"; para o admin, o autenticador (cadastro por QR, códigos de recuperação, trocar de celular) |
 | `/favoritos` | Arquivo de favoritos ("Salvar" na vitrine e na página do produto) |
 | `/entrar/esqueci` | "Esqueci minha senha": manda um link por e-mail (30 minutos, uso único); `/entrar/redefinir` troca a senha e encerra os logins abertos. A conta demo não troca de senha por aqui |
 
