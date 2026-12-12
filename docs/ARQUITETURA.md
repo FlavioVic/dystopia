@@ -238,7 +238,8 @@ dead-letter-exchange de volta para a de trabalho) e a DLQ `<p>.<fila>.dlq`. `<p>
     relida a cada request). Nunca guarde papel ou permissão no cookie. Sessão
     `mfaPending` (senha certa, código não) não é login para nada além de
     `/entrar/verificacao`. O cookie `known_device` (aparelho onde a conta já
-    entrou) também não autentica: só escolhe o contador do limite de login.
+    entrou) também não autentica: só escolhe o contador do limite de login e
+    do código do autenticador.
 14. **Código de uso único sai com UPDATE condicional**, como o estoque: o
     passo TOTP aceito só avança (`last_used_step < passo`), código de
     recuperação só marca se `used_at is null`. "Lê, confere e grava" deixaria
@@ -354,9 +355,12 @@ revise o SQL → `npm run db:migrate`. Nunca edite migration já aplicada.
   argumento — pedido de outra conta é "não encontrado". Argumento passa por
   Zod; orçamento pelo chat usa o MESMO caso de uso do formulário
   (`application/service-requests.ts`, com o mesmo limite por IP); link na
-  resposta só para caminho interno (`rich-text.ts`). Sem `CHAT_API_KEY` o
-  botão não aparece. Teste: o modelo é falso nos testes (roteiro de respostas),
-  as ferramentas rodam contra o banco real.
+  resposta só para caminho interno (`rich-text.ts`). Custo: limite por IP e
+  um teto do site por dia (`budget.ts`, no mesmo contador atômico do
+  Postgres); no teto, o provedor não é chamado e o alerta crítico sai pelo
+  painel e pelo cron. Sem `CHAT_API_KEY` o botão não aparece. Teste: o
+  modelo é falso nos testes (roteiro de respostas), as ferramentas rodam
+  contra o banco real.
 - Efeito externo nunca sai de dentro da transação de um passo: e-mail é
   gravado no passo e entregue por mensagem (`notifications.deliver`), com
   `Idempotency-Key`. Com `RESEND_API_KEY`, `EMAIL_REDIRECT_TO` é obrigatório

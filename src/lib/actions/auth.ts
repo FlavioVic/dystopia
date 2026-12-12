@@ -7,8 +7,9 @@ import { completeMfaSession, endSession, startSession } from "@/lib/session";
 import { CART_COOKIE } from "@/lib/data/cart";
 import { getPendingMfaUser } from "@/lib/data/auth";
 import { attemptLogin } from "@/application/login";
+import { limitSecondFactor } from "@/application/mfa";
 import { breachedPasswordMessage } from "@/application/password-policy";
-import { limitAction, retryMessage } from "@/lib/action-limits";
+import { retryMessage } from "@/lib/action-limits";
 import { readKnownDeviceToken, rememberThisDevice } from "@/lib/known-device";
 import { limitFromEnv } from "@/lib/rate-limit-config";
 import { getRequestIp } from "@/lib/request-ip";
@@ -118,23 +119,37 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
 
 export type MfaLoginState = { message?: string } | undefined;
 
+/** Código barrado: quanto esperar e o caminho que segue aberto. */
+const SECOND_FACTOR_LIMIT_HINT = {
+  account: (seconds: number) =>
+    `${retryMessage(seconds)} No navegador onde você já entrou com o código, ele segue liberado — e um código de recuperação entra daqui mesmo.`,
+  device: (seconds: number) => `${retryMessage(seconds)} Um código de recuperação entra mesmo assim.`,
+  recovery: (seconds: number) => retryMessage(seconds),
+} satisfies Record<string, (seconds: number) => string>;
+
 /** Segunda etapa do login: código do autenticador ou de recuperação. */
 export async function verifyLoginCode(_prev: MfaLoginState, formData: FormData): Promise<MfaLoginState> {
   const returnTo = returnPathFrom(formData);
   const pending = await getPendingMfaUser();
   if (!pending) redirect(withReturnPath("/entrar", returnTo));
 
-  // Por conta, não por IP: quem tem a senha troca de IP à vontade. 6 dígitos
-  // são 1 milhão de chances; com o limite, chutar leva anos.
-  const limited =
-    (await limitAction("mfa", `user:${pending.id}`)) ?? (await limitAction("mfaDaily", `user:${pending.id}`));
-  if (limited) return { message: limited };
+  // 6 dígitos são 1 milhão de chances; com o limite, chutar leva anos. Ele
+  // conta por origem (ver `application/mfa.ts`): quem só tem a senha tranca os
+  // navegadores desconhecidos, não o do dono nem o código de recuperação.
+  const code = String(formData.get("code") ?? "");
+  const limit = await limitSecondFactor({
+    userId: pending.id,
+    code,
+    ip: await getRequestIp(),
+    deviceToken: await readKnownDeviceToken(),
+  });
+  if (!limit.allowed) return { message: SECOND_FACTOR_LIMIT_HINT[limit.scope](limit.retryAfterSeconds) };
 
-  const result = await verifySecondFactor(db, pending.id, String(formData.get("code") ?? ""));
+  const result = await verifySecondFactor(db, pending.id, code);
   if (!result) return { message: "Código inválido ou já usado." };
   if (!(await completeMfaSession())) redirect(withReturnPath("/entrar", returnTo));
 
-  await rememberThisDevice(pending.id);
+  await rememberThisDevice(pending.id, { secondFactor: true });
   await claimCart(pending.id);
   // Código de recuperação gasto: a tela de segurança avisa para gerar outros,
   // antes de qualquer destino.

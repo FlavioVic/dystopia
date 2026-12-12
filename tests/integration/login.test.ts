@@ -176,6 +176,19 @@ describe("aparelhos conhecidos", () => {
     assert.equal((await findKnownDevice(db, ana.token))?.userId, anaId, "o da Ana não muda de dono");
   });
 
+  it("passar pelo código do autenticador marca o aparelho; um login só com a senha não desmarca", async () => {
+    const userId = await register();
+    const first = await rememberDevice(db, { userId });
+    assert.equal((await findKnownDevice(db, first.token))?.secondFactorAt, null, "só a senha: sem marca");
+
+    await rememberDevice(db, { userId, currentToken: first.token, secondFactor: true });
+    const marked = (await findKnownDevice(db, first.token))?.secondFactorAt;
+    assert.ok(marked instanceof Date);
+
+    await rememberDevice(db, { userId, currentToken: first.token });
+    assert.deepEqual((await findKnownDevice(db, first.token))?.secondFactorAt, marked);
+  });
+
   it("o banco guarda o hash do token, não o token", async () => {
     const userId = await register();
     const { token } = await rememberDevice(db, { userId });

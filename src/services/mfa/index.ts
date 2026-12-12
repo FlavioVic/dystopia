@@ -105,6 +105,17 @@ export async function confirmEnrollment(
 export type SecondFactorResult = { method: "totp" } | { method: "recovery"; recoveryCodesLeft: number };
 
 /**
+ * O que a pessoa digitou: 6 dígitos (espaço não conta) é código do
+ * autenticador; o resto é tentado como código de recuperação. É a MESMA regra
+ * de `verifySecondFactor` — quem conta a tentativa (`application/mfa.ts`)
+ * classifica igual a quem confere, então um código do autenticador digitado
+ * fora do formato não escapa do limite dele: ele só nunca vale.
+ */
+export function secondFactorKind(input: string): SecondFactorResult["method"] {
+  return /^\d{6}$/.test(input.replace(/\s/g, "")) ? "totp" : "recovery";
+}
+
+/**
  * Segundo fator do login: 6 dígitos do autenticador ou um código de
  * recuperação. `null` se não bate, já foi usado ou não há MFA confirmado.
  */
@@ -114,9 +125,8 @@ export async function verifySecondFactor(
   input: string,
   now = new Date(),
 ): Promise<SecondFactorResult | null> {
-  const compact = input.replace(/\s/g, "");
-  if (/^\d{6}$/.test(compact)) {
-    return (await consumeTotp(executor, userId, compact, now)) ? { method: "totp" } : null;
+  if (secondFactorKind(input) === "totp") {
+    return (await consumeTotp(executor, userId, input.replace(/\s/g, ""), now)) ? { method: "totp" } : null;
   }
 
   const normalized = normalizeRecoveryCode(input);
