@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { after, beforeEach, describe, it } from "node:test";
 import { eq } from "drizzle-orm";
 import { changeOrderStatus } from "@/application/admin-orders";
+import { requestRefund } from "@/application/refunds";
 import { db } from "@/db";
 import { orders, sagas } from "@/db/schema";
 import { runSagaInline } from "@/saga/runner";
@@ -89,5 +90,35 @@ describe("status do pedido pelo painel", () => {
     assert.equal(result.ok, false);
     assert.match(result.ok ? "" : result.error, /mudou/);
     assert.equal(await orderStatus(checkout.orderId), "paid", "o pedido pago não foi cancelado às cegas");
+  });
+
+  it("pedido pago não vira reembolsado nem cancelado à mão: trocar o status não devolve o dinheiro", async () => {
+    const checkout = await waitingForPayment();
+    assert.equal((await settleSaga(checkout.sagaId, { inline: false })).status, "completed");
+
+    for (const to of ["refunded", "cancelled"] as const) {
+      const result = await changeOrderStatus({ orderId: checkout.orderId, from: "paid", to });
+      assert.equal(result.ok, false, `pago → ${to} recusado`);
+      assert.match(result.ok ? "" : result.error, /Estornar/);
+    }
+    assert.equal(await orderStatus(checkout.orderId), "paid");
+    const [payment] = await paymentsDb.query.payments.findMany({ where: eq(payments.orderId, checkout.orderId) });
+    assert.equal(payment.status, "paid");
+    assert.deepEqual(
+      (await listOrderEvents(db, checkout.orderId)).map((event) => event.type),
+      ["placed", "paid"],
+      "nenhum evento de reembolso sem reembolso",
+    );
+  });
+
+  it("com o estorno em andamento, o status do pedido é dele", async () => {
+    const checkout = await waitingForPayment();
+    assert.equal((await settleSaga(checkout.sagaId, { inline: false })).status, "completed");
+    assert.ok((await requestRefund({ orderNumber: checkout.orderNumber })).ok);
+
+    const result = await changeOrderStatus({ orderId: checkout.orderId, from: "paid", to: "shipped" });
+    assert.equal(result.ok, false);
+    assert.match(result.ok ? "" : result.error, /estorno/i);
+    assert.equal(await orderStatus(checkout.orderId), "paid");
   });
 });

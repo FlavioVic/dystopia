@@ -1,9 +1,10 @@
 import { cache } from "react";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { readOperationalHealth } from "@/composition/alerts";
 import { db } from "@/db";
 import { notifications, sagaSteps, sagas } from "@/db/schema";
 import { peekDeadLetters, type DeadLetter } from "@/queue/dead-letters";
+import { CHECKOUT_SAGA_TYPE } from "@/saga/definitions/checkout";
 
 /**
  * Leituras do painel de orquestração (admin). Separado de `@/saga` de
@@ -47,9 +48,10 @@ export const getRecentNotifications = cache(async (limit = 10) => {
   });
 });
 
-export const getSagaForOrder = cache(async (orderNumber: string) => {
+/** A saga mais recente de um tipo para o pedido (o checkout, por padrão; ou o estorno). */
+export const getSagaForOrder = cache(async (orderNumber: string, type: string = CHECKOUT_SAGA_TYPE) => {
   return db.query.sagas.findFirst({
-    where: eq(sagas.correlationId, orderNumber),
+    where: and(eq(sagas.correlationId, orderNumber), eq(sagas.type, type)),
     orderBy: [desc(sagas.createdAt)],
     with: { steps: { orderBy: [asc(sagaSteps.position)] } },
   });

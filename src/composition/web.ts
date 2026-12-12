@@ -17,6 +17,7 @@ import { after } from "next/server";
 import * as checkout from "@/application/checkout";
 import * as orders from "@/application/orders";
 import * as passwordReset from "@/application/password-reset";
+import * as refunds from "@/application/refunds";
 import * as serviceRequests from "@/application/service-requests";
 import { createLogger } from "@/lib/logger";
 import { rootCauseMessage } from "@/shared/errors";
@@ -33,8 +34,13 @@ const CHECKOUT_DRAIN: InlineRunOptions = { budgetMs: 45_000, waitForScheduled: t
 const ORDER_VIEW_DRAIN: InlineRunOptions = { budgetMs: 10_000, reconcile: true };
 /** Só o e-mail de alerta ao responsável. */
 const SERVICE_REQUEST_DRAIN: InlineRunOptions = { budgetMs: 15_000 };
-/** Painel de orquestração: reconcilia (lease de executor morto, retry perdido) e drena. */
-const ADMIN_PANEL_DRAIN: InlineRunOptions = { budgetMs: 20_000, reconcile: true };
+/**
+ * Painel de orquestração: reconcilia (lease de executor morto, retry perdido),
+ * concilia pagamentos e pedidos (se passou a hora) e drena.
+ */
+const ADMIN_PANEL_DRAIN: InlineRunOptions = { budgetMs: 20_000, reconcile: true, reconcilePayments: true };
+/** Estorno: o comando a pagamentos, a resposta, estoque, pedido e e-mail. */
+const REFUND_DRAIN: InlineRunOptions = { budgetMs: 30_000, waitForScheduled: true };
 
 function inlineWorkerEnabled(): boolean {
   return process.env.INLINE_WORKER === "1";
@@ -57,6 +63,10 @@ export function submitServiceRequest(
   input: serviceRequests.SubmitServiceRequestInput,
 ): Promise<serviceRequests.SubmitServiceRequestResult> {
   return serviceRequests.submitServiceRequest(input, { afterCommit: () => drainAfterResponse(SERVICE_REQUEST_DRAIN) });
+}
+
+export function requestRefund(orderNumber: string): Promise<refunds.RequestRefundResult> {
+  return refunds.requestRefund({ orderNumber }, { afterCommit: () => drainAfterResponse(REFUND_DRAIN) });
 }
 
 /** Abrir o painel faz o que o worker de pé faria (só com o worker embutido). */

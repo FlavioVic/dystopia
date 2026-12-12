@@ -147,6 +147,55 @@ export function orderConfirmationEmail(input: OrderConfirmationEmailInput, siteU
   return { subject, text, html };
 }
 
+export type RefundEmailInput = {
+  orderNumber: string;
+  customerName: string;
+  totalCents: number;
+  paymentMethod?: string;
+  /** Como o pedido ficou: reembolsado (tinha sido confirmado) ou cancelado (não chegou a ser). */
+  orderStatus: "refunded" | "cancelled";
+};
+
+export function refundEmail(input: RefundEmailInput, siteUrl: string = SITE_URL): EmailContent {
+  const subject = `Pedido ${input.orderNumber} estornado`;
+  const orderUrl = `${siteUrl}/pedido/${encodeURIComponent(input.orderNumber)}`;
+  const payment = input.paymentMethod ? paymentMethodLabel(input.paymentMethod) : null;
+  const total = formatPriceCents(input.totalCents);
+  const outcome =
+    input.orderStatus === "refunded" ? "O pedido foi reembolsado." : "O pedido foi cancelado antes do despacho.";
+  const timing = "O prazo para o valor aparecer depende da forma de pagamento e do banco emissor.";
+
+  const text = [
+    `${input.customerName}.`,
+    "",
+    `O pagamento do pedido ${input.orderNumber} foi estornado. ${outcome}`,
+    "",
+    `Valor estornado: ${total}`,
+    ...(payment ? [`Devolvido para: ${payment}`] : []),
+    "",
+    timing,
+    `Detalhes em ${orderUrl}`,
+  ].join("\n");
+
+  const rows =
+    (payment ? row("Devolvido para", escapeHtml(payment), { first: true }) : "") +
+    row("Valor estornado", escapeHtml(total), { strong: true, first: !payment });
+
+  const html = layout({
+    preheader: `${total} estornado. ${outcome}`,
+    serial: "Protocolo de estorno",
+    eyebrow: `Pedido / ${input.orderNumber}`,
+    title: "Pagamento estornado.",
+    lead: `${input.customerName}. O pagamento foi estornado. ${outcome}`,
+    contentHtml: `${panel(input.orderNumber, chip("Estornado", "signal"), rows)}
+<p style="margin:20px 0 0;font-family:${SANS};font-size:13px;line-height:20px;color:${COLOR.muted}">${escapeHtml(timing)}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:28px"><tr><td>${button("Ver pedido", orderUrl)}</td></tr></table>`,
+    siteUrl,
+  });
+
+  return { subject, text, html };
+}
+
 export type ServiceRequestAlertEmailInput = {
   protocol: string;
   serviceName: string;
