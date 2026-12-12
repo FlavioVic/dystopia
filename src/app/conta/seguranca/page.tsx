@@ -30,7 +30,7 @@ export default async function SecurityPage({ searchParams }: PageProps<"/conta/s
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="label text-foreground-muted">Ficha / {user.email}</p>
-          <h1 className="display-2 mt-3 text-[26px] leading-[34px] sm:text-[32px] sm:leading-[40px]">Segurança</h1>
+          <h1 className="display-2 mt-3 display-2--compact">Segurança</h1>
         </div>
         <Link href="/conta" className="text-sm text-foreground-muted hover:text-foreground">
           ← Minha conta

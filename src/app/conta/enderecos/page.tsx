@@ -20,7 +20,7 @@ export default async function AddressesPage() {
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="display-2 text-[26px] leading-[34px] sm:text-[32px] sm:leading-[40px]">Endereços</h1>
+          <h1 className="display-2 display-2--compact">Endereços</h1>
           <p className="mt-1 text-sm text-foreground-muted">Os endereços salvos aparecem como opção no checkout.</p>
         </div>
         <Link href="/conta" className="text-sm text-foreground-muted hover:text-foreground">

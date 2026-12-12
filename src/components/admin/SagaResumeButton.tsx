@@ -28,7 +28,7 @@ export function SagaResumeButton({ sagaId, mode = "resume" }: { sagaId: string; 
       >
         {pending ? "…" : mode === "compensate" ? "Desfazer de novo" : "Retomar"}
       </button>
-      {error ? <span className="text-[11px] text-foreground">{error}</span> : null}
+      {error ? <span className="text-fine text-foreground">{error}</span> : null}
     </span>
   );
 }

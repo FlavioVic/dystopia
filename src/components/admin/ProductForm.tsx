@@ -23,7 +23,7 @@ type Defaults = {
 
 const input =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors placeholder:text-foreground-muted focus:border-foreground";
-const label = "text-[11px] font-medium uppercase tracking-wide text-foreground-muted";
+const label = "text-fine font-medium uppercase tracking-wide text-foreground-muted";
 
 export function ProductForm({
   action,
@@ -72,7 +72,7 @@ export function ProductForm({
             ))}
           </select>
           {e.categoryId ? (
-            <span id={fieldErrorId("categoryId")} className="text-[11px] text-foreground">
+            <span id={fieldErrorId("categoryId")} className="text-fine text-foreground">
               {e.categoryId}
             </span>
           ) : null}
@@ -111,7 +111,7 @@ export function ProductForm({
             className={input}
           />
           {e.description ? (
-            <span id={fieldErrorId("description")} className="text-[11px] text-foreground">
+            <span id={fieldErrorId("description")} className="text-fine text-foreground">
               {e.description}
             </span>
           ) : null}
@@ -177,7 +177,7 @@ function Field({
       </label>
       <input name={name} className={input} {...rest} {...fieldA11y(name, error)} />
       {error ? (
-        <span id={fieldErrorId(name)} className="text-[11px] text-foreground">
+        <span id={fieldErrorId(name)} className="text-fine text-foreground">
           {error}
         </span>
       ) : null}

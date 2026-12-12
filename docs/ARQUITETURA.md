@@ -483,9 +483,15 @@ a revisão foi feita: meça de novo antes de começar. Em ordem de retorno:
   (opções, props de campo), o tipo diz `?: T | undefined`; o resto ficou
   estrito, e passar `undefined` por engano onde a chave ausente muda o
   comportamento passa a não compilar.
-- **P4 — escala tipográfica.** O design system tem zero cor ad-hoc, mas ~90
-  tamanhos de fonte arbitrários em pixel (`text-[11px]`, `text-[26px]`…);
-  promover os recorrentes a tokens no `globals.css`. Cosmético.
+- ~~**P4 — escala tipográfica**~~ — feito. Os tamanhos que se repetiam viraram
+  token no `globals.css`: `text-fine` (11px, a letra miúda, 38 lugares) e as
+  variantes `display-2--compact`, `display-3--compact` e `display-4--compact`.
+  Oito títulos repetiam à mão o que o `.display-2` já faz (26px no celular, 40px
+  no desktop) e perderam a cópia. O `.display-1` e o `.display-2` agora viram no
+  mesmo ponto do `sm:` (640px). Sobraram só tamanhos de uso único, ajustados à
+  mão para um lugar (o título do produto, o hero). Conferido por captura de tela
+  antes e depois em 20 páginas e 3 larguras: nada mudou em 375px e 1280px. Em
+  640px, os títulos passam ao tamanho e ao espaçamento do desktop, como em 641px.
 - **P5 (opcional) — `noUncheckedIndexedAccess`** (~309 erros): correto, custo
   alto; só com apetite para mutirão.
 - **P6 (opcional) — dividir `schema.ts`** por domínio: menor retorno, risco

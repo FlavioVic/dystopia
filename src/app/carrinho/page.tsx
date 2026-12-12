@@ -20,9 +20,7 @@ export default async function CartPage() {
     return (
       <PageTransition className="mx-auto flex max-w-site flex-col items-start gap-6 px-4 py-24 sm:px-6 lg:px-8">
         <p className="label text-foreground-muted">Carrinho / 00 itens</p>
-        <h1 className="display-2 text-[26px] leading-[34px] sm:text-[40px] sm:leading-[48px]">
-          Nenhum item registrado.
-        </h1>
+        <h1 className="display-2">Nenhum item registrado.</h1>
         <p className="max-w-md text-base text-foreground-muted">
           O carrinho permanece salvo na sua ficha até a aquisição ser concluída.
         </p>
@@ -38,7 +36,7 @@ export default async function CartPage() {
       <p className="label text-foreground-muted">
         Carrinho / {String(cart.count).padStart(2, "0")} {cart.count === 1 ? "item" : "itens"}
       </p>
-      <h1 className="display-2 mt-4 text-[26px] leading-[34px] sm:text-[40px] sm:leading-[48px]">Carrinho</h1>
+      <h1 className="display-2 mt-4">Carrinho</h1>
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_22rem]">
         <section aria-label="Itens do carrinho">

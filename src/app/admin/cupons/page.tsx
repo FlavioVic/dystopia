@@ -47,7 +47,7 @@ export default async function AdminCoupons() {
                   <td className="px-4 py-2.5">
                     <span className="font-mono text-xs font-bold">{coupon.code}</span>
                     {coupon.description ? (
-                      <span className="block text-[11px] text-foreground-muted">{coupon.description}</span>
+                      <span className="block text-fine text-foreground-muted">{coupon.description}</span>
                     ) : null}
                   </td>
                   <td className="px-4 py-2.5 tabular-nums">

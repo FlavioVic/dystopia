@@ -32,7 +32,7 @@ export function CouponActions({ couponId, isActive }: { couponId: string; isActi
       >
         {active ? "Ativo" : "Inativo"}
       </button>
-      {error ? <span className="text-[11px] text-foreground">{error}</span> : null}
+      {error ? <span className="text-fine text-foreground">{error}</span> : null}
     </span>
   );
 }

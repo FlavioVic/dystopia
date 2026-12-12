@@ -119,6 +119,9 @@
 /* Monitor grande (Full HD, QHD): o site vai a 1600px e o hero cresce. */
 @theme {
   --breakpoint-3xl: 112.5rem;
+  /* Letra miúda (nota, legenda, rótulo de formulário do admin): `text-fine`.
+     Só o tamanho; a altura de linha vem de quem está em volta. */
+  --text-fine: 11px;
 }
 
 @theme inline {
@@ -265,7 +268,9 @@
     line-height: 20px;
     letter-spacing: 0.2em;
   }
-  @media (max-width: 640px) {
+  /* Mesmo ponto de virada do `sm:` do Tailwind (40rem = 640px): o título
+     muda de tamanho junto com o resto do layout. */
+  @media (width < 40rem) {
     .display-1 {
       font-size: 34px;
       line-height: 42px;
@@ -298,6 +303,24 @@
       font-size: 28px;
       line-height: 36px;
     }
+  }
+  /* Variantes menores. Vêm depois da base para ganhar dela.
+     display-2--compact: título da área da conta e do destaque da home; 26px no
+     celular (do próprio .display-2), 32px a partir do sm. */
+  @media (width >= 40rem) {
+    .display-2--compact {
+      font-size: 32px;
+      line-height: 40px;
+    }
+  }
+  /* Título de formulário do admin e fecho do portfólio. */
+  .display-3--compact {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  /* Título de bloco em coluna (sobre, privacidade, processo) e a faixa corrida. */
+  .display-4--compact {
+    font-size: 13px;
   }
 }
 

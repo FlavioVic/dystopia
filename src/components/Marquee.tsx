@@ -11,7 +11,10 @@ export function Marquee({ items, label }: { items: string[]; label: string }) {
   const row = (hidden: boolean) => (
     <ul aria-hidden={hidden || undefined} className="flex shrink-0 items-center">
       {items.map((item) => (
-        <li key={item} className="display-4 flex items-center gap-8 whitespace-nowrap pr-8 text-[13px] text-foreground">
+        <li
+          key={item}
+          className="display-4 display-4--compact flex items-center gap-8 whitespace-nowrap pr-8 text-foreground"
+        >
           {item}
           <span aria-hidden="true" className="h-2 w-2 bg-primary" />
         </li>

@@ -132,7 +132,7 @@ export function CheckoutForm({
       className="mx-auto max-w-site px-4 py-12 sm:px-6 lg:px-8"
     >
       <p className="label text-foreground-muted">Aquisição / Protocolo de compra</p>
-      <h1 className="display-2 mt-4 text-[26px] leading-[34px] sm:text-[40px] sm:leading-[48px]">Aquisição</h1>
+      <h1 className="display-2 mt-4">Aquisição</h1>
       {demoAccount ? <DemoAccountNotice className="mt-4" /> : null}
 
       {state?.message ? (
@@ -167,8 +167,8 @@ export function CheckoutForm({
                         {address.label}
                         {address.isDefault ? <span className="dys-label dys-label--notice">Padrão</span> : null}
                       </span>
-                      <span className="block text-[11px] text-foreground-muted">{address.recipientName}</span>
-                      <span className="block text-[11px] text-foreground-muted">{address.line}</span>
+                      <span className="block text-fine text-foreground-muted">{address.recipientName}</span>
+                      <span className="block text-fine text-foreground-muted">{address.line}</span>
                     </span>
                   </label>
                 ))}
@@ -291,7 +291,7 @@ export function CheckoutForm({
                   />
                   <span>
                     <span className="block text-sm font-medium">{m.label}</span>
-                    <span className="block text-[11px] text-foreground-muted">
+                    <span className="block text-fine text-foreground-muted">
                       {m.id === "credit_card" && stripePublishableKey ? "via Stripe · modo de teste" : m.hint}
                     </span>
                   </span>
@@ -327,7 +327,7 @@ export function CheckoutForm({
                     />
                     <span>
                       <span className="block text-sm font-medium">{s.label}</span>
-                      <span className="block text-[11px] text-foreground-muted">{s.hint}</span>
+                      <span className="block text-fine text-foreground-muted">{s.hint}</span>
                     </span>
                   </label>
                 ))}
@@ -355,10 +355,10 @@ export function CheckoutForm({
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-1 text-xs font-medium">{l.name}</span>
                     {l.variantName ? (
-                      <span className="block text-[11px] text-foreground-muted">{l.variantName}</span>
+                      <span className="block text-fine text-foreground-muted">{l.variantName}</span>
                     ) : null}
                     {l.priceChange ? (
-                      <span className="block text-[11px]">
+                      <span className="block text-fine">
                         {l.priceChange.direction === "down" ? "Baixou" : "Subiu"}: era{" "}
                         {formatPriceCents(l.priceChange.fromCents)} cada
                       </span>
@@ -423,7 +423,7 @@ export function CheckoutForm({
             >
               {pending || tokenizing ? "Processando…" : "Confirmar aquisição"}
             </button>
-            <p className="mt-2 text-center text-[11px] text-foreground-muted">
+            <p className="mt-2 text-center text-fine text-foreground-muted">
               Ao confirmar, a aquisição é registrada. Os termos são fictícios.
             </p>
           </div>

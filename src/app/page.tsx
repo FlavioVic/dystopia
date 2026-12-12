@@ -161,7 +161,7 @@ export default async function Home() {
                 <span className="serial text-signal-text">{lead.code}</span>
                 <span className="dys-label dys-label--restricted">Em destaque</span>
               </div>
-              <h3 className="display-2 text-[26px] leading-[34px] sm:text-[32px] sm:leading-[40px]">{lead.name}</h3>
+              <h3 className="display-2 display-2--compact">{lead.name}</h3>
               <p className="label text-foreground-muted">{lead.kind}</p>
               <p className="text-base leading-relaxed text-foreground-muted">{lead.summary}</p>
               <ul className="flex flex-col gap-2">
@@ -203,7 +203,7 @@ export default async function Home() {
           {PROCESS.map((p, i) => (
             <Reveal as="li" key={p.step} delay={i * 90} className={`relative flex flex-col gap-3 p-6 ${gridCell}`}>
               <span className="font-mono text-4xl font-semibold text-primary">{p.step}</span>
-              <span className="display-4 text-[13px]">{p.title}</span>
+              <span className="display-4 display-4--compact">{p.title}</span>
               <p className="text-sm leading-relaxed text-foreground-muted">{p.text}</p>
             </Reveal>
           ))}
@@ -242,9 +242,7 @@ export default async function Home() {
           <Reveal className="mx-auto flex max-w-site flex-col items-start gap-8 px-4 py-16 sm:px-6 lg:flex-row lg:items-end lg:justify-between lg:px-8">
             <div>
               <p className="label opacity-80">{sectionIndex(sections)} — Protocolo aberto</p>
-              <h2 className="display-2 mt-4 text-[26px] leading-[34px] sm:text-[40px] sm:leading-[48px]">
-                Registre sua solicitação.
-              </h2>
+              <h2 className="display-2 mt-4">Registre sua solicitação.</h2>
               <p className="mt-4 max-w-xl text-base leading-relaxed opacity-90">
                 Orçamento por escrito, sem custo. Nenhuma intervenção começa sem aprovação.
               </p>

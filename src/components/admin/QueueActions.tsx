@@ -42,7 +42,7 @@ export function QueueActions({ queue, messageId }: { queue?: string; messageId?:
       >
         {pending ? "…" : queue ? (messageId ? "Reprocessar" : "Reprocessar todas") : "Rodar reconciliação"}
       </button>
-      {msg ? <span className="text-[11px] text-foreground">{msg.text}</span> : null}
+      {msg ? <span className="text-fine text-foreground">{msg.text}</span> : null}
     </span>
   );
 }

@@ -15,7 +15,7 @@ export default function Error({ error, retry }: { error: unknown; retry: () => v
   return (
     <Sector tone="graphite" narrow className="flex min-h-[50vh] flex-col justify-center gap-6">
       <ClassLabel level="restricted">Falha de sistema</ClassLabel>
-      <h1 className="display-2 text-[26px] leading-[34px] sm:text-[40px] sm:leading-[48px]">Operação interrompida</h1>
+      <h1 className="display-2">Operação interrompida</h1>
       <p className="max-w-xl text-base leading-relaxed text-foreground-muted">
         A página não pôde ser montada agora. Nenhum dado foi perdido: pedidos em andamento seguem sendo processados.
       </p>

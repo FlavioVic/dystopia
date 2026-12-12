@@ -21,7 +21,7 @@ export default async function AccountPage() {
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="label text-foreground-muted">Ficha / {user.email}</p>
-          <h1 className="display-2 mt-3 text-[26px] leading-[34px] sm:text-[32px] sm:leading-[40px]">{user.name}</h1>
+          <h1 className="display-2 mt-3 display-2--compact">{user.name}</h1>
           <p className="mt-2 text-sm text-foreground-muted">
             Seus dados, endereços e aquisições. Ficam guardados enquanto a conta existir.
           </p>

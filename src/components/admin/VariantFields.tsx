@@ -97,7 +97,7 @@ function Field({
       </label>
       <input name={name} className={variantInput} {...rest} {...fieldA11y(id, error)} />
       {error ? (
-        <span id={fieldErrorId(id)} className="text-[11px] text-foreground">
+        <span id={fieldErrorId(id)} className="text-fine text-foreground">
           {error}
         </span>
       ) : null}
