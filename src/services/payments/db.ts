@@ -32,16 +32,24 @@ const pool = new Pool({
 
 const logger = createLogger("payments:db");
 
-// Conexão OCIOSA do pool derrubada pelo servidor (o Neon fecha as conexões ao
-// suspender a computação ociosa; um restart ou failover também): o `pg` avisa
-// pelo evento `error` do pool e já descarta o cliente, e a próxima consulta
-// abre outro. Sem ouvinte, esse evento derruba o processo inteiro (o processo de
-// pagamentos) por causa de uma conexão que ninguém estava usando.
-pool.on("error", (error) => {
-  logger.warn("conexão ociosa com o banco caiu; o pool abre outra na próxima consulta", {
-    error: error.message,
+// Conexão derrubada pelo servidor (o Neon fecha as conexões ao suspender a
+// computação ociosa; um restart, um failover ou a rede também). O `pg` emite
+// `error` no CLIENTE mesmo depois de já ter falhado a consulta em andamento, e
+// o pool só ouve o cliente enquanto ele está ocioso: emprestado (no meio de
+// uma transação), o cliente fica sem ouvinte, e o evento derrubava o
+// processo inteiro (o processo de pagamentos). Por isso todo cliente ganha um
+// ouvinte próprio ao nascer. A consulta e a transação recebem o erro do mesmo
+// jeito, e o pool descarta o cliente quebrado na devolução; a próxima
+// consulta abre outro.
+pool.on("connect", (client) => {
+  client.on("error", (error) => {
+    logger.warn("conexão com o banco caiu; o pool descarta e abre outra", { error: error.message });
   });
 });
+// Ociosa: o mesmo erro chega também aqui, pelo pool. Já foi registrado pelo
+// ouvinte do cliente; este só existe porque, sem ouvinte, o pool derruba o
+// processo.
+pool.on("error", () => {});
 
 export const paymentsDb = drizzle(pool, { schema });
 

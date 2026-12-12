@@ -69,3 +69,43 @@ describe("pool do banco — conexão ociosa derrubada pelo servidor", () => {
     );
   });
 });
+
+/**
+ * Derruba a conexão de DENTRO de uma transação, com o cliente emprestado e
+ * parado entre duas consultas (o caso que o caos de rede achou: o worker no
+ * meio de um passo da saga). A transação tem que falhar, e só ela.
+ */
+async function survivesDropMidTransaction(
+  connectionString: string,
+  transaction: (body: (query: (text: string) => Promise<unknown>) => Promise<void>) => Promise<void>,
+  query: () => Promise<unknown>,
+) {
+  await assert.rejects(
+    transaction(async (run) => {
+      const result = (await run("select pg_backend_pid() as pid")) as { rows: Array<{ pid: number }> };
+      await terminateFromOutside(connectionString, result.rows[0].pid);
+      await sleep(200); // o aviso do servidor chega com o cliente emprestado e sem consulta
+      await run("select 1");
+    }),
+    "a transação da conexão derrubada falha",
+  );
+  await query();
+}
+
+describe("pool do banco — conexão derrubada no meio de uma transação", () => {
+  it("loja: a transação falha, o processo segue de pé e a próxima consulta funciona", async () => {
+    await survivesDropMidTransaction(
+      process.env.DATABASE_URL!,
+      (body) => db.transaction((tx) => body((text) => tx.execute(sql.raw(text)))),
+      () => db.execute(sql`select 1`),
+    );
+  });
+
+  it("pagamentos: a transação falha, o processo segue de pé e a próxima consulta funciona", async () => {
+    await survivesDropMidTransaction(
+      process.env.PAYMENTS_DATABASE_URL!,
+      (body) => paymentsDb.transaction((tx) => body((text) => tx.execute(sql.raw(text)))),
+      () => paymentsDb.execute(sql`select 1`),
+    );
+  });
+});

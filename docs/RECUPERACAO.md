@@ -256,16 +256,21 @@ Um plano que nunca rodou é palpite. O que já é exercitado sempre:
   `tests/integration/sessions.test.ts`, `mfa.test.ts`, `db-app-role.test.ts`;
 - **fila perdida não perde pedido**: `tests/integration/reconcile.test.ts`
   e os testes de DLQ em `queue.test.ts`;
-- **banco que derruba conexão ociosa não derruba o processo** (o Neon faz
-  isso ao suspender a computação; restart e failover também):
-  `tests/integration/db-pool.test.ts`, nos dois pools;
+- **banco que derruba conexão não derruba o processo**, ociosa ou no meio de
+  uma transação (o Neon faz isso ao suspender a computação; restart, failover
+  e rede também): `tests/integration/db-pool.test.ts`, nos dois pools;
 - **worker morto no meio não duplica nem perde nada**:
   `tests/integration/chaos-worker.test.ts` (SIGKILL no processo de verdade,
   avanços duplicados, dois workers ao mesmo tempo);
 - **worker que some além do lease e volta não aplica nada de novo**:
   `tests/integration/saga-lease.test.ts` (o zumbi fica preso no meio da baixa
   de estoque, outro executor assume com o relógio adiante e o primeiro volta;
-  sem o fencing, o pedido baixava o estoque duas vezes).
+  sem o fencing, o pedido baixava o estoque duas vezes);
+- **rede caindo entre o worker e o banco ou o broker**:
+  `tests/integration/chaos-network.test.ts`, com um proxy TCP no meio
+  (`tests/helpers/flaky-proxy.ts`). Corte (restart, failover): o worker fica
+  de pé e reconecta. Partição maior que o lease: outro worker assume e, quando
+  a rede volta, o isolado não aplica nada de novo.
 
 Para ensaiar a volta no tempo sem risco: crie um branch, apague algo nele e
 recupere com a seção 2 apontando para o branch em vez de `production`. O
