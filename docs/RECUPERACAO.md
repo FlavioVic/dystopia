@@ -261,7 +261,11 @@ Um plano que nunca rodou é palpite. O que já é exercitado sempre:
   `tests/integration/db-pool.test.ts`, nos dois pools;
 - **worker morto no meio não duplica nem perde nada**:
   `tests/integration/chaos-worker.test.ts` (SIGKILL no processo de verdade,
-  avanços duplicados, dois workers ao mesmo tempo).
+  avanços duplicados, dois workers ao mesmo tempo);
+- **worker que some além do lease e volta não aplica nada de novo**:
+  `tests/integration/saga-lease.test.ts` (o zumbi fica preso no meio da baixa
+  de estoque, outro executor assume com o relógio adiante e o primeiro volta;
+  sem o fencing, o pedido baixava o estoque duas vezes).
 
 Para ensaiar a volta no tempo sem risco: crie um branch, apague algo nele e
 recupere com a seção 2 apontando para o branch em vez de `production`. O

@@ -337,6 +337,11 @@ revise o SQL → `npm run db:migrate`. Nunca edite migration já aplicada.
   cada efeito (estoque, cupom, cobrança, e-mail, carrinho) aconteceu uma vez
   e nada sobrou em fila. Leva ~35 s, porque espera o lease do morto vencer
   (30 s, o de produção).
+- `tests/integration/saga-lease.test.ts` — o outro lado do lease: o executor
+  que NÃO morreu, só sumiu além do prazo e voltou (o zumbi). Ele fica preso
+  num lock de linha no meio da baixa de estoque, outro assume e ele volta.
+  O fencing (`holdLease` e as gravações filtradas por `locked_by`) barra o que
+  ele ia gravar, e o estoque baixa uma vez só.
 - `tests/integration/migrations.test.ts` — migration que transforma DADO
   ganha teste: banco descartável, aplica até a anterior, insere dados no
   formato antigo, aplica e confere.

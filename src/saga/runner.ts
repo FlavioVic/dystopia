@@ -68,7 +68,7 @@ export async function enqueueAdvance(executor: Executor, sagaId: string, delayMs
  * a saga até a hora do retry.
  */
 export async function runSagaInline(sagaId: string, options: AdvanceOptions = {}): Promise<AdvanceOutcome> {
-  const outcome = await advanceSaga(sagaId, { workerId: "inline", ...options });
+  const outcome = await advanceSaga(sagaId, options);
   if (outcome.status === "retry") {
     await enqueueAdvance(db, sagaId, outcome.runAt.getTime() - Date.now());
   }

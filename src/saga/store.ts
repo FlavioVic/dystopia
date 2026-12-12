@@ -107,30 +107,79 @@ export async function writeSaga(
   await tx.update(sagas).set(values).where(eq(sagas.id, sagaId));
 }
 
-export async function persistProgress(sagaId: string, currentStep: number, context: Context, now: Date): Promise<void> {
-  await db.update(sagas).set({ currentStep, context, updatedAt: now }).where(eq(sagas.id, sagaId));
+// --- fencing do lease ------------------------------------------------------
+//
+// O lease vence sozinho (worker morto não trava a saga), então um executor
+// pode PERDÊ-LO sem saber: processo pausado, máquina congelada, rede parada
+// mais que o lease. Quando ele volta, outro já assumiu. Toda gravação de quem
+// executa diz quem é (`holder`) e só vale se o lease ainda for dele.
+
+/** O executor perdeu o lease (venceu e outro assumiu): o que ele ia gravar não vale mais. */
+export class LeaseLostError extends Error {
+  constructor(
+    readonly sagaId: string,
+    readonly holder: string,
+  ) {
+    super(`o executor ${holder} perdeu o lease da saga ${sagaId}`);
+    this.name = "LeaseLostError";
+  }
 }
 
-export async function releaseLease(sagaId: string, now: Date, lastError?: string): Promise<void> {
+/**
+ * Primeira coisa de toda transação que aplica passo ou grava a saga: trava a
+ * linha da saga e confere que o lease ainda é de `holder`. Com a linha
+ * travada, ninguém assume no meio da transação (o UPDATE do lease espera o
+ * commit); sem o lease, a transação aborta e nada dela fica.
+ */
+export async function holdLease(tx: Transaction, sagaId: string, holder: string): Promise<void> {
+  const held = await tx
+    .select({ id: sagas.id })
+    .from(sagas)
+    .where(and(eq(sagas.id, sagaId), eq(sagas.lockedBy, holder)))
+    .for("update");
+  if (held.length === 0) throw new LeaseLostError(sagaId, holder);
+}
+
+const heldBy = (sagaId: string, holder: string) => and(eq(sagas.id, sagaId), eq(sagas.lockedBy, holder));
+
+/** Gravação de uma linha só, fora de transação: cercada pelo dono do lease. */
+async function fencedUpdate(sagaId: string, holder: string, values: Partial<typeof sagas.$inferInsert>) {
+  const updated = await db.update(sagas).set(values).where(heldBy(sagaId, holder)).returning({ id: sagas.id });
+  if (updated.length === 0) throw new LeaseLostError(sagaId, holder);
+}
+
+export async function persistProgress(
+  sagaId: string,
+  holder: string,
+  currentStep: number,
+  context: Context,
+  now: Date,
+): Promise<void> {
+  await fencedUpdate(sagaId, holder, { currentStep, context, updatedAt: now });
+}
+
+/** Solta o lease — se ainda for de `holder`. O de quem assumiu fica onde está. */
+export async function releaseLease(sagaId: string, holder: string, now: Date, lastError?: string): Promise<void> {
   await db
     .update(sagas)
     .set({ lockedBy: null, leaseUntil: null, updatedAt: now, ...(lastError ? { lastError } : {}) })
-    .where(eq(sagas.id, sagaId));
+    .where(heldBy(sagaId, holder));
 }
 
 /** Backoff: a saga fica "ocupada" até a hora do retry (ver invariante 1). */
-export async function holdUntil(sagaId: string, runAt: Date, lastError: string): Promise<void> {
-  await db
-    .update(sagas)
-    .set({ lockedBy: BACKOFF_HOLDER, leaseUntil: runAt, lastError, updatedAt: new Date() })
-    .where(eq(sagas.id, sagaId));
+export async function holdUntil(sagaId: string, holder: string, runAt: Date, lastError: string): Promise<void> {
+  await fencedUpdate(sagaId, holder, { lockedBy: BACKOFF_HOLDER, leaseUntil: runAt, lastError, updatedAt: new Date() });
 }
 
-export async function markFailed(sagaId: string, reason: string, now: Date): Promise<void> {
-  await db
-    .update(sagas)
-    .set({ status: "failed", lastError: reason, lockedBy: null, leaseUntil: null, finishedAt: now, updatedAt: now })
-    .where(eq(sagas.id, sagaId));
+export async function markFailed(sagaId: string, holder: string, reason: string, now: Date): Promise<void> {
+  await fencedUpdate(sagaId, holder, {
+    status: "failed",
+    lastError: reason,
+    lockedBy: null,
+    leaseUntil: null,
+    finishedAt: now,
+    updatedAt: now,
+  });
 }
 
 /**

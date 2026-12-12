@@ -387,6 +387,7 @@ notificação `sent` não sai de novo, resposta só aplica em passo `waiting`.
 | Mensagem repetida não faz mal | Lease da saga + log de passos; consumidores idempotentes |
 | Backoff respeitado mesmo com duplicata | Durante o backoff a saga segura o lease até a hora do retry |
 | Worker morto não trava nada | Broker reentrega o que ficou sem `ack`; lease da saga com prazo, em nome do worker (`locked_by`), + reconciliação. Provado com SIGKILL no processo de verdade (`chaos-worker.test.ts`) |
+| Worker que perdeu o lease e volta não grava nada | Fencing: toda transação de quem executa começa travando a linha da saga e conferindo o dono (`holdLease`), e toda gravação avulsa filtra por `locked_by`. O executor que voltou de uma pausa maior que o lease (processo congelado, rede parada) é barrado e devolve `busy`, sem soltar o lease de quem assumiu (`saga-lease.test.ts`) |
 | Nada fica parado para sempre | Reconciliação recria o avanço de saga parada há mais de 1 min |
 | Sem venda sem estoque | `UPDATE ... WHERE stock_quantity >= quantidade` (0 linhas = erro permanente) |
 | Erro repetido não gira para sempre | Tentativa contada antes de executar + DLQ |
