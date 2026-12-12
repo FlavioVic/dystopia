@@ -38,6 +38,21 @@ for (const path of PAGES) {
   });
 }
 
+test("faixa da home: sem botão de pausar, ela mesma para com o foco (WCAG 2.2.2)", async ({ page }) => {
+  // Aqui o movimento importa: a faixa só anda sem o pedido de movimento reduzido.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const strip = page.getByRole("region", { name: "Serviços e ferramentas" });
+  const playState = () =>
+    strip.locator(".marquee-track").evaluate((track) => getComputedStyle(track).animationPlayState);
+
+  await expect.poll(playState).toBe("running");
+  await expect(strip.getByRole("button")).toHaveCount(0);
+  // O Tab chega nela (e o toque dá o foco no celular): parada enquanto o foco fica.
+  await strip.focus();
+  await expect.poll(playState).toBe("paused");
+});
+
 /** Abre um produto da listagem pelo link do nome (a foto fica fora da árvore de acessibilidade). */
 async function openSomeProduct(page: Page) {
   await page.goto("/produtos");

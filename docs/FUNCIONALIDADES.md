@@ -30,7 +30,8 @@ cidade: contenção, disciplina, permanência. No código, isso vira regra:
   biblioteca, sem furar a CSP): corte seco na saída, o novo conteúdo assenta no
   lugar, cabeçalho e rodapé fixos. **Tudo desligado com
   `prefers-reduced-motion`.** A faixa contínua também para com o mouse em
-  cima, com o foco dentro dela e no botão "Pausar" (WCAG 2.2.2).
+  cima e com o foco nela, que entra no Tab e pega o foco no toque (WCAG
+  2.2.2), sem botão de pausar.
 - **Ação nunca é texto solto**: o que leva a algum lugar é botão (com borda, o
   `buttonSecondary`/`buttonCompact` do kit); link de referência é sublinhado.
 
