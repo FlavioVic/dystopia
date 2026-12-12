@@ -72,8 +72,9 @@ A dependência só aponta para baixo: **borda → aplicação → saga → servi
 - uma **Server Action** não escreve no banco nem abre transação: valida (parser
   de `lib/validation`), chama o serviço ou o caso de uso e traduz o resultado
   para a tela. Compor serviços numa transação é caso de uso;
-- o **orquestrador** não conhece a definição concreta — chega nela via
-  `src/saga/registry.ts`;
+- o **orquestrador** (`orchestrator.ts`, `compensation.ts`, `replies.ts`,
+  `store.ts`, `step-rules.ts`) não conhece a definição concreta — chega nela
+  via `src/saga/registry.ts`;
 - **pagamentos roda em processo próprio, com banco próprio**: fora de
   `services/payments` (e dos scripts/composição que montam processos), só
   `@/services/payments/contract` pode ser importado — o banco dele
@@ -461,10 +462,11 @@ a revisão foi feita: meça de novo antes de começar. Em ordem de retorno:
   para `src/lib/domain/`. *Blast radius* grande (`order-status` em 14 arquivos,
   `shipping` em 10) e dois invariantes citam caminhos literais (`lib/money.ts`,
   `src/lib/order-status.ts`) — por isso fica isolado.
-- **P2 — quebrar `src/saga/orchestrator.ts`** (5 papéis: avanço, persistência
-  de passo, reconciliação, respostas remotas, consultas) em
-  `src/saga/orchestrator/*`, mantendo a fronteira e o teste. Maior retorno de
-  legibilidade.
+- ~~**P2 — quebrar `src/saga/orchestrator.ts`**~~ — feito: o avanço ficou em
+  `orchestrator.ts` (~390 linhas, com as invariantes no topo), e saíram dele
+  `compensation.ts` (desfazer), `replies.ts` (respostas e prazos dos passos
+  remotos), `store.ts` (leitura e escrita no banco) e `step-rules.ts` (regras
+  puras). A regra "não conhece a definição concreta" vale para os cinco.
 - **P3 — `exactOptionalPropertyTypes: true`** (29 erros em 22 arquivos,
   `TS2375`/`TS2379`): correção mecânica, PR de endurecimento isolado.
 - **P4 — escala tipográfica.** O design system tem zero cor ad-hoc, mas ~90

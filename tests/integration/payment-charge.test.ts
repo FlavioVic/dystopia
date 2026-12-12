@@ -17,7 +17,7 @@ import { db } from "@/db";
 import { orders, outbox, products } from "@/db/schema";
 import type { QueueMessage } from "@/queue";
 import { PAYMENT_REPLY_TIMEOUT_MS } from "@/saga/definitions/checkout";
-import { getSagaWithSteps } from "@/saga/orchestrator";
+import { getSagaWithSteps } from "@/saga/store";
 import { reconcile } from "@/saga/reconcile";
 import { runSagaInline } from "@/saga/runner";
 import { PAYMENT_AUTHORIZE, PAYMENTS_QUEUE } from "@/services/payments/contract";

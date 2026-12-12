@@ -363,11 +363,11 @@ que cobre o atraso pedido (arredonda para cima: nunca sai antes da hora).
 | Publicação na outbox → broker | ilimitadas, backoff até 1 min | `queue/relay.ts` |
 | Passo compensável da saga | 3 por passo, depois compensa | `saga/orchestrator.ts` |
 | Passo retentável (depois do pivô) | 8 por passo, depois `halted` (retomar no painel) | `saga/orchestrator.ts` |
-| Compensação de um passo | 3 por passo, contadas (antes de executar) à parte das de aplicar (`saga_steps.compensation_attempts`); depois `failed` (**Desfazer de novo** no painel zera o contador e recomeça) | `saga/orchestrator.ts › compensate`, `saga/runner.ts › retryFailedCompensation` |
+| Compensação de um passo | 3 por passo, contadas (antes de executar) à parte das de aplicar (`saga_steps.compensation_attempts`); depois `failed` (**Desfazer de novo** no painel zera o contador e recomeça) | `saga/compensation.ts`, `saga/runner.ts › retryFailedCompensation` |
 | Comando de pagamento | 3; na última, responde com falha só se é certo que nada foi cobrado — senão DLQ e a consulta de status decide | `services/payments/consumer.ts` |
 | Comando de estorno (saga `refund`) | 3; depois responde a falha e a saga para em `halted` (retomar no painel) | `services/payments/consumer.ts` |
 | Página do extrato (conciliação) | 3; sem resposta em 15 min, a conciliação é abandonada e a próxima recomeça | `application/payment-reconciliation.ts` |
-| Resposta de passo remoto que não chega | consulta de status a cada prazo vencido (2, 4, 8… até 30 min) | `saga/orchestrator.ts › checkOverdueRemoteSteps` |
+| Resposta de passo remoto que não chega | consulta de status a cada prazo vencido (2, 4, 8… até 30 min) | `saga/replies.ts › checkOverdueRemoteSteps` |
 | Entrega de e-mail | 5; depois DLQ e `failed` | `services/notifications/delivery.ts` |
 | Mensagem de saga (banco fora, bug) | 5; depois DLQ — a reconciliação recria o avanço | `saga/runner.ts` + `saga/reconcile.ts` |
 | Conexão com o broker | ilimitadas, backoff até 30 s | `queue/worker.ts › startWorker` |
