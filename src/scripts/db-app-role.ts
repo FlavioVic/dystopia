@@ -3,7 +3,10 @@
  *
  * Roda com a conexão do DONO (a mesma das migrations), depois de migrar:
  *
- *   APP_DB_PASSWORD="$(openssl rand -base64 24)" npm run db:app-role
+ *   APP_DB_PASSWORD="$(openssl rand -hex 24)" npm run db:app-role
+ *
+ * Hexadecimal, não base64: a senha vai dentro das URLs de conexão, e base64
+ * tem `+`, `/` e `=`, que precisariam de escape ali.
  *
  * Sem `APP_DB_PASSWORD`, o papel tem que existir e só os GRANTs são aplicados
  * (a senha fica como está).

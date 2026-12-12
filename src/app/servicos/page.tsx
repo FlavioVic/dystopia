@@ -48,7 +48,8 @@ export default async function ServicesPage(props: PageProps<"/servicos">) {
             <section
               key={s.kind}
               id={s.kind}
-              className={`flex min-w-0 scroll-mt-32 flex-col gap-5 p-6 sm:p-8 ${gridCell}`}
+              // Soma com o `scroll-padding-top` do <html> (5rem): 8rem, o salto de sempre.
+              className={`flex min-w-0 scroll-mt-12 flex-col gap-5 p-6 sm:p-8 ${gridCell}`}
             >
               <div className="flex items-center justify-between gap-4">
                 <span className="serial text-foreground-muted">{s.serial}</span>

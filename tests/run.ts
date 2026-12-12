@@ -16,6 +16,11 @@
  *
  * Os arquivos de integração rodam em série (`concurrency: 1`): eles
  * compartilham o mesmo banco e limpam as tabelas entre os casos.
+ *
+ * Duas suítes ao mesmo tempo (duas cópias do repositório no mesmo Postgres e
+ * no mesmo RabbitMQ) precisam de banco e filas próprios, ou uma limpa o que a
+ * outra está usando: `TEST_DATABASE_URL`, `TEST_PAYMENTS_DATABASE_URL` e
+ * `TEST_RABBITMQ_PREFIX` (ex.: `dystopia_test_b`) diferentes em cada uma.
  */
 
 import { readdirSync } from "node:fs";
@@ -71,6 +76,20 @@ async function ensureDatabase(url: string, migrationsFolder: string): Promise<vo
   }
 }
 
+/**
+ * Prefixo das filas de teste: `dystopia_test`, ou `TEST_RABBITMQ_PREFIX` para
+ * rodar duas suítes em paralelo. Os testes esvaziam as filas do prefixo, então
+ * ele nunca pode ser o do app (`RABBITMQ_PREFIX` do .env, ou `dystopia`).
+ */
+function testRabbitPrefix(): string {
+  const prefix = process.env.TEST_RABBITMQ_PREFIX || "dystopia_test";
+  if (!/^[a-zA-Z0-9_.-]+$/.test(prefix)) throw new Error(`TEST_RABBITMQ_PREFIX inválido: ${prefix}`);
+  if (prefix === (process.env.RABBITMQ_PREFIX || "dystopia")) {
+    throw new Error(`TEST_RABBITMQ_PREFIX (${prefix}) é o prefixo do app: os testes esvaziariam as filas dele.`);
+  }
+  return prefix;
+}
+
 async function main(): Promise<void> {
   const all = unitOnly ? testFiles("unit") : [...testFiles("unit"), ...testFiles("integration")];
   const files =
@@ -84,7 +103,7 @@ async function main(): Promise<void> {
   process.env.PAYMENTS_DATABASE_URL = testPaymentsDatabaseUrl();
   // Os testes usam os tokens de teste do provedor simulado (recusar, instável…).
   process.env.ALLOW_CHECKOUT_SIMULATION ??= "1";
-  process.env.RABBITMQ_PREFIX = "dystopia_test";
+  process.env.RABBITMQ_PREFIX = testRabbitPrefix();
   process.env.RABBITMQ_RETRY_TIERS_MS = "50,100,200,400";
   process.env.NODE_OPTIONS = ["--import", "tsx", process.env.NODE_OPTIONS ?? ""].join(" ").trim();
   process.env.LOG_LEVEL = process.env.LOG_LEVEL ?? "error";

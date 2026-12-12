@@ -31,9 +31,13 @@ test.describe("acesso", () => {
   test("anônimo não entra na conta; cliente não entra no admin", async ({ page }) => {
     await page.goto("/conta");
     await expect(page).toHaveURL(/\/entrar/);
+    // O painel também manda entrar levando a página pedida (busca inclusa).
+    await page.goto("/admin/pedidos?pagina=2");
+    await expect(page).toHaveURL(/\/entrar\?volta=%2Fadmin%2Fpedidos%3Fpagina%3D2$/);
 
-    // Cliente logado: o admin manda para /entrar, que manda quem já tem sessão
-    // para /conta. O que importa é não ficar no admin.
+    // Cliente logado: o admin manda para /entrar SEM volta, que manda quem já
+    // tem sessão para /conta (com volta, voltaria ao admin: laço). O que
+    // importa é não ficar no admin.
     await signUp(page);
     await page.goto("/admin");
     await expect(page).not.toHaveURL(/\/admin/);
@@ -205,5 +209,21 @@ test.describe("serviços", () => {
     await page.locator('textarea[name="details"]').fill("Computador desligando sozinho depois de meia hora de uso.");
     await page.getByRole("button", { name: "Registrar solicitação" }).click();
     await expect(page.getByText(/^DYS-S\d{6}$/)).toBeVisible();
+  });
+
+  test("orçamento recusado: o foco vai ao primeiro erro e o campo diz o porquê", async ({ page }) => {
+    await page.goto("/servicos");
+    const submit = page.getByRole("button", { name: "Registrar solicitação" });
+    await submit.click();
+    // Sem serviço: o rádio é oculto, então o foco cai no primeiro e o grupo lê o erro.
+    await expect(page.locator('input[name="kind"]').first()).toBeFocused();
+    await expect(page.getByRole("group", { name: "Serviço" })).toHaveAccessibleDescription("Selecione o serviço.");
+
+    await page.locator('label:has(input[name="kind"])').first().click();
+    await submit.click();
+    const name = page.getByLabel("Nome", { exact: true });
+    await expect(name).toBeFocused();
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(name).toHaveAccessibleDescription("Informe seu nome.");
   });
 });

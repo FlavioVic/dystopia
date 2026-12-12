@@ -134,7 +134,8 @@ idempotência), `outbox` (caixa de saída) e as filas no RabbitMQ. Visível em
 Cada fila lógica (`saga`, `payments`, `notifications`) vira no broker: a fila
 de trabalho `<p>.<fila>`, filas de espera `<p>.<fila>.retry.<ms>` (TTL +
 dead-letter-exchange de volta para a de trabalho) e a DLQ `<p>.<fila>.dlq`. `<p>`
-é `RABBITMQ_PREFIX` (`dystopia`; nos testes, `dystopia_test`). Topologia em
+é `RABBITMQ_PREFIX` (`dystopia`; nos testes, `dystopia_test` ou o
+`TEST_RABBITMQ_PREFIX`, para duas suítes em paralelo). Topologia em
 `src/queue/broker.ts`, política em `src/queue/worker.ts › handleDelivery`:
 
 - handler ok → `ack`; lançou erro transitório (ou desconhecido) → fila de
@@ -341,10 +342,12 @@ revise o SQL → `npm run db:migrate`. Nunca edite migration já aplicada.
   worker de pé, os casos de uso que deixam mensagem na outbox (checkout,
   orçamento), a página do pedido em andamento e o painel de orquestração
   publicam a outbox e drenam o RabbitMQ por pull no `after()`, e
-  `/api/cron/fila` (cron da Vercel) é a rede de segurança. A borda não sabe
-  disso: quem decide é a raiz de composição. Quem pluga os handlers é
-  `src/composition/worker.ts`, o mesmo que o `npm run worker` usa — a fila e a
-  saga não mudam. Broker do deploy: CloudAMQP (plano grátis), `RABBITMQ_URL`.
+  `/api/cron/fila` é a rede de segurança (de hora em hora pelo GitHub Actions,
+  `.github/workflows/cron-fila.yml`; uma vez por dia pelo cron da Vercel, de
+  reserva). A borda não sabe disso: quem decide é a raiz de composição. Quem
+  pluga os handlers é `src/composition/worker.ts`, o mesmo que o
+  `npm run worker` usa — a fila e a saga não mudam. Broker do deploy:
+  CloudAMQP (plano grátis), `RABBITMQ_URL`.
 - Identidade do design system "DYSTOPIA": tokens de `globals.css` por papel
   (`background`, `foreground`, `border`, `signal`…) — não chute hex novo. Cantos
   retos, sem sombra/gradiente/tinta. Vermelho é a cor de AÇÃO (pedido do dono):
