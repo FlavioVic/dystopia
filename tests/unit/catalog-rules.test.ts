@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isLowStock, LOW_STOCK_MAX, unitPriceCents } from "@/lib/catalog-rules";
+import { isLowStock, LOW_STOCK_MAX, priceChangeSince, unitPriceCents } from "@/lib/catalog-rules";
 
 /** Regras que a tela mostra e o servidor aplica — um lugar só para as duas. */
 describe("regras do catálogo", () => {
@@ -16,5 +16,11 @@ describe("regras do catálogo", () => {
     assert.equal(unitPriceCents(10_000, null), 10_000);
     assert.equal(unitPriceCents(10_000, undefined), 10_000);
     assert.equal(unitPriceCents(10_000, 0), 0);
+  });
+
+  it("preço desde que entrou no carrinho: igual não avisa; diferente diz de quanto e para que lado", () => {
+    assert.equal(priceChangeSince(10_000, 10_000), null);
+    assert.deepEqual(priceChangeSince(10_000, 8_990), { fromCents: 10_000, direction: "down" });
+    assert.deepEqual(priceChangeSince(10_000, 12_000), { fromCents: 10_000, direction: "up" });
   });
 });

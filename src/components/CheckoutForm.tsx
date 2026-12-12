@@ -7,6 +7,7 @@ import { useActionState, useEffect, useRef, useState, useTransition, type FormEv
 import { StripeCardField, type StripeCardHandle } from "@/components/StripeCardField";
 import { placeOrder, validateCoupon } from "@/lib/actions/checkout";
 import { shippingFor, type CouponResult } from "@/lib/shipping";
+import type { PriceChange } from "@/lib/catalog-rules";
 import { formatPriceCents } from "@/lib/format";
 import { DemoAccountNotice } from "@/components/DemoAccountNotice";
 
@@ -26,6 +27,8 @@ type Line = {
   unitPriceCents: number;
   lineTotalCents: number;
   imageUrl: string | null;
+  /** Mudou de preço desde que entrou no carrinho (o total já é o de agora). */
+  priceChange: PriceChange | null;
 };
 
 const methods = [
@@ -353,6 +356,12 @@ export function CheckoutForm({
                     <span className="line-clamp-1 text-xs font-medium">{l.name}</span>
                     {l.variantName ? (
                       <span className="block text-[11px] text-foreground-muted">{l.variantName}</span>
+                    ) : null}
+                    {l.priceChange ? (
+                      <span className="block text-[11px]">
+                        {l.priceChange.direction === "down" ? "Baixou" : "Subiu"}: era{" "}
+                        {formatPriceCents(l.priceChange.fromCents)} cada
+                      </span>
                     ) : null}
                   </span>
                   <span className="font-mono text-xs tabular-nums">{formatPriceCents(l.lineTotalCents)}</span>

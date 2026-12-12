@@ -20,3 +20,17 @@ export function isLowStock(stock: number): boolean {
 export function unitPriceCents(productPriceCents: number, variantPriceCents: number | null | undefined): number {
   return variantPriceCents ?? productPriceCents;
 }
+
+/**
+ * Mudança de preço de um item desde que ele entrou no carrinho. O carrinho
+ * guarda o preço daquela hora (`cart_items.unit_price_cents`, renovado quando
+ * a pessoa adiciona o item de novo) e cobra sempre o de agora: isto é só o
+ * aviso, para o total não mudar sem explicação.
+ */
+export type PriceChange = { fromCents: number; direction: "up" | "down" };
+
+/** `null` quando o preço não mudou. */
+export function priceChangeSince(addedCents: number, currentCents: number): PriceChange | null {
+  if (addedCents === currentCents) return null;
+  return { fromCents: addedCents, direction: currentCents > addedCents ? "up" : "down" };
+}

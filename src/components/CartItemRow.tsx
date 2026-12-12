@@ -50,6 +50,13 @@ export function CartItemRow({ line }: { line: CartLine }) {
             )}
             {line.variantName ? <p className="mt-0.5 text-xs text-foreground-muted">{line.variantName}</p> : null}
             {line.available ? null : <p className="mt-1 text-xs font-semibold">Saiu de venda — não entra na compra.</p>}
+            {line.priceChange ? (
+              <p className="mt-1 text-xs">
+                {line.priceChange.direction === "down" ? "Baixou" : "Subiu"} desde que entrou no carrinho: era{" "}
+                <span className="font-mono">{formatPriceCents(line.priceChange.fromCents)}</span>, agora{" "}
+                <span className="font-mono">{formatPriceCents(line.unitPriceCents)}</span>.
+              </p>
+            ) : null}
           </div>
           <button
             type="button"

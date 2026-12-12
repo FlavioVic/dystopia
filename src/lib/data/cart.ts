@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { carts, cartItems } from "@/db/schema";
-import { unitPriceCents } from "@/lib/catalog-rules";
+import { type PriceChange, priceChangeSince, unitPriceCents } from "@/lib/catalog-rules";
 
 /** Cookie do carrinho de visitante (não logado). Aponta para carts.session_token. */
 export const CART_COOKIE = "cart_session";
@@ -27,6 +27,11 @@ export type CartLine = {
   lineTotalCents: number;
   /** Falso se o produto saiu de venda depois de entrar no carrinho. */
   available: boolean;
+  /**
+   * O preço mudou desde que o item entrou no carrinho (`null`: não mudou, ou
+   * o item saiu de venda). O total já usa o preço de agora.
+   */
+  priceChange: PriceChange | null;
 };
 
 export type Cart = {
@@ -37,6 +42,8 @@ export type Cart = {
   subtotalCents: number;
   /** Há item fora de venda: o checkout não fecha até ele sair do carrinho. */
   hasUnavailable: boolean;
+  /** Quantos itens à venda mudaram de preço desde que entraram. */
+  priceChanges: number;
 };
 
 /**
@@ -46,8 +53,11 @@ export type Cart = {
  */
 export async function getCart(): Promise<Cart | null> {
   const token = await getCartToken();
-  if (!token) return null;
+  return token ? readCart(token) : null;
+}
 
+/** O carrinho de um `session_token` (o do cookie), já com os preços de agora. */
+export async function readCart(token: string): Promise<Cart | null> {
   const cart = await db.query.carts.findFirst({
     where: eq(carts.sessionToken, token),
     with: {
@@ -87,6 +97,7 @@ export async function getCart(): Promise<Cart | null> {
       stock,
       lineTotalCents: price * it.quantity,
       available: it.product.isActive,
+      priceChange: it.product.isActive ? priceChangeSince(it.unitPriceCents, price) : null,
     };
   });
 
@@ -96,6 +107,7 @@ export async function getCart(): Promise<Cart | null> {
     count: lines.reduce((n, l) => n + l.quantity, 0),
     subtotalCents: lines.filter((l) => l.available).reduce((s, l) => s + l.lineTotalCents, 0),
     hasUnavailable: lines.some((l) => !l.available),
+    priceChanges: lines.filter((l) => l.priceChange).length,
   };
 }
 
