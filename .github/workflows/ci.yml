@@ -195,6 +195,23 @@ jobs:
         env:
           E2E_BASE_URL: http://localhost:3000
 
+      # Lighthouse nas páginas públicas, contra a mesma stack (lighthouserc.json).
+      # Acessibilidade, boas práticas e SEO barram o PR; performance só avisa,
+      # porque no runner compartilhado ela oscila de uma execução para outra.
+      # O Chrome é o que já vem na imagem ubuntu-latest. Os relatórios ficam
+      # como artefato: nada é publicado fora do GitHub.
+      - name: Lighthouse
+        run: npx --yes @lhci/cli@0.17.0 autorun
+
+      - name: Relatórios do Lighthouse
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lighthouse
+          path: lighthouse/
+          retention-days: 14
+          if-no-files-found: ignore
+
       - name: Logs da stack (se falhar)
         if: failure()
         run: docker compose --profile app logs --no-color

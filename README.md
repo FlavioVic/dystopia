@@ -197,7 +197,8 @@ redesenho visual.
 
 O CI (`.github/workflows/ci.yml`) roda tipos, lint, formatação, migrations em
 banco limpo (Postgres 18, como a produção), testes e build, e depois os testes
-de navegador contra a stack do compose.
+de navegador contra a stack do compose e o Lighthouse nas páginas públicas
+(acessibilidade, boas práticas e SEO barram o PR; performance avisa).
 
 ## Decisões técnicas
 

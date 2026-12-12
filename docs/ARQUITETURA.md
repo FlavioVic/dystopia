@@ -338,6 +338,11 @@ revise o SQL → `npm run db:migrate`. Nunca edite migration já aplicada.
   RabbitMQ de verdade: tipos → lint → migrations em banco limpo → testes →
   build. Se passar local e quebrar no CI, suspeite de algo que depende do
   banco de dev já populado.
+- Lighthouse (`lighthouserc.json`) roda no fim do job de navegador, contra a
+  mesma stack, em cinco páginas públicas: acessibilidade ≥ 95, boas práticas e
+  SEO ≥ 90 barram; performance < 80 só avisa (oscila no runner). Relatórios no
+  artefato `lighthouse` da execução. Local: `npx @lhci/cli autorun` com a stack
+  de pé na porta 3000.
 
 ## Convenções
 

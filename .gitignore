@@ -53,6 +53,9 @@ AGENTS.md
 /test-results/
 /playwright-report/
 /playwright/.auth/
+# lighthouse (`npx @lhci/cli autorun`: resultados e relatórios)
+/.lighthouseci/
+/lighthouse/
 
 # capturas e snapshots do Playwright MCP (navegador usado pelo agente de IA)
 /.playwright-mcp/
