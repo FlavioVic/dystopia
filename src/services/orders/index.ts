@@ -13,7 +13,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Executor } from "@/db";
 import { addresses, orderEvents, orderItems, orders } from "@/db/schema";
-import { canTransition, ORDER_STATUS_LABELS, ORDER_STATUSES, type OrderStatus } from "@/lib/order-status";
+import { canTransition, ORDER_STATUS_LABELS, ORDER_STATUSES, type OrderStatus } from "@/lib/domain/order-status";
 import { PermanentError, RetryableError } from "@/shared/errors";
 
 export type OrderLineInput = {

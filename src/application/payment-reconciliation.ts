@@ -5,7 +5,7 @@
  * pelo contrato: pede o extrato (`payments.ledger`) das cobranças aprovadas ou
  * sem resultado, uma página por mensagem, e guarda a foto do lado dela
  * (`payment_ledger_entries`) enquanto a conversa dura. Na última página
- * compara a foto com os pedidos e as sagas (`lib/payment-reconciliation`, a
+ * compara a foto com os pedidos e as sagas (`lib/domain/payment-reconciliation`, a
  * regra pura), grava as divergências na conciliação e apaga a foto. Cada
  * divergência vira alerta crítico no painel e no e-mail do cron
  * (`computeAlerts`, lido por `composition/alerts.ts`) e linha de erro no log.
@@ -24,14 +24,14 @@ import { and, desc, eq, lt, ne, sql } from "drizzle-orm";
 import { db, type Transaction } from "@/db";
 import { paymentLedgerEntries, paymentReconciliations } from "@/db/schema";
 import { createLogger } from "@/lib/logger";
-import { REVENUE_STATUSES } from "@/lib/order-status";
+import { REVENUE_STATUSES } from "@/lib/domain/order-status";
 import {
   findPaymentDiscrepancies,
   type Discrepancy,
   type LedgerCharge,
   type OrderSnapshot,
   type SagaSnapshot,
-} from "@/lib/payment-reconciliation";
+} from "@/lib/domain/payment-reconciliation";
 import { enqueue, type QueueMessage } from "@/queue";
 import { readReplyResult, withReplyTo } from "@/queue/reply";
 import { CHECKOUT_SAGA_TYPE } from "@/saga/definitions/checkout";

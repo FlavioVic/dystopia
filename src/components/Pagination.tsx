@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { pageCount } from "@/lib/pagination";
+import { pageCount } from "@/lib/domain/pagination";
 
 /**
  * Navegação entre páginas de uma listagem. Server Component, só links: a

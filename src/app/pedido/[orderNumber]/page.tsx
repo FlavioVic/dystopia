@@ -7,7 +7,7 @@ import { OrderTimeline } from "@/components/OrderTimeline";
 import { viewOrder } from "@/composition/web";
 import { requireUser } from "@/lib/data/auth";
 import { formatPriceCents, paymentMethodLabel } from "@/lib/format";
-import { describeCancellation } from "@/lib/order-status";
+import { describeCancellation } from "@/lib/domain/order-status";
 import { PRIVATE_PAGE } from "@/lib/seo";
 
 export const metadata: Metadata = { title: "Pedido", robots: PRIVATE_PAGE };

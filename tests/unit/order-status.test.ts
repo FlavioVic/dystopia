@@ -16,7 +16,7 @@ import {
   refundBlock,
   refundReturnsGoods,
   REVENUE_STATUSES,
-} from "@/lib/order-status";
+} from "@/lib/domain/order-status";
 
 describe("status de pedido", () => {
   it("espelha exatamente o enum do banco", () => {

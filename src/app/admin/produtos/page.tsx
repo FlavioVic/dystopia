@@ -5,9 +5,9 @@ import { notFound } from "next/navigation";
 import { Pagination } from "@/components/Pagination";
 import { requireAdmin } from "@/lib/data/auth";
 import { listProductsAdmin } from "@/lib/data/admin";
-import { ADMIN_PAGE_SIZE, isPastLastPage, parsePage } from "@/lib/pagination";
+import { ADMIN_PAGE_SIZE, isPastLastPage, parsePage } from "@/lib/domain/pagination";
 import { ProductFlags } from "@/components/admin/ProductFlags";
-import { LOW_STOCK_MAX } from "@/lib/catalog-rules";
+import { LOW_STOCK_MAX } from "@/lib/domain/catalog-rules";
 import { formatPriceCents } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Produtos · Admin" };

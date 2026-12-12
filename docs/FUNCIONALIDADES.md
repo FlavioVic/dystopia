@@ -161,7 +161,7 @@ Decisões de design:
 - **Variantes flexíveis** (`product_variants.attributes` é `jsonb`) — um produto pode ter tamanho, cor, ou nenhuma variação, sem precisar de colunas fixas para cada atributo possível.
 - **Categorias hierárquicas** (`categories.parent_id` auto-referenciado) — dá para ter subcategorias no futuro sem migrar o schema de novo.
 - **Carrinho de visitante** (`carts.session_token` nullable junto de `user_id` nullable) — permite carrinho antes do login.
-- **Status de pedido é máquina de estados** (`src/lib/order-status.ts`): "entregue → pendente" não existe, nem no admin nem na saga.
+- **Status de pedido é máquina de estados** (`src/lib/domain/order-status.ts`): "entregue → pendente" não existe, nem no admin nem na saga.
 - **Chave de idempotência no pagamento** (`payments.idempotency_key`, unique, no banco de pagamentos) — reexecutar o passo não cria segunda cobrança.
 - Ver os schemas completos, comentados, em [`src/db/schema.ts`](../src/db/schema.ts) e [`src/services/payments/schema.ts`](../src/services/payments/schema.ts).
 

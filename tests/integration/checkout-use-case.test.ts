@@ -11,7 +11,7 @@ import { placeOrder, type PlaceOrderInput } from "@/application/checkout";
 import { db } from "@/db";
 import { addresses, coupons, orders, outbox, products, sagas, sagaSteps } from "@/db/schema";
 import { formatPriceCents } from "@/lib/format";
-import { shippingFor } from "@/lib/shipping";
+import { shippingFor } from "@/lib/domain/shipping";
 import { ADDRESS_LIMIT_MESSAGE, createAddress, MAX_ADDRESSES } from "@/services/addresses";
 import { closeDatabase, resetDatabase, seedCheckoutFixture, type CheckoutFixture } from "../helpers/db";
 

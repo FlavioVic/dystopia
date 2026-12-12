@@ -4,7 +4,7 @@ import { AddToCartButton } from "@/components/AddToCartButton";
 import { StarRating } from "@/components/StarRating";
 import { gridCell } from "@/components/Kit";
 import { WishlistHeart } from "@/components/WishlistHeart";
-import { isLowStock } from "@/lib/catalog-rules";
+import { isLowStock } from "@/lib/domain/catalog-rules";
 import { discountPercent, formatPriceCents, installmentText } from "@/lib/format";
 import { isTechnicalPlate } from "@/lib/product-media";
 import { LinkPending } from "@/components/LinkPending";

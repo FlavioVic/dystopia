@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { carts, cartItems } from "@/db/schema";
-import { type PriceChange, priceChangeSince, unitPriceCents } from "@/lib/catalog-rules";
+import { type PriceChange, priceChangeSince, unitPriceCents } from "@/lib/domain/catalog-rules";
 
 /** Cookie do carrinho de visitante (não logado). Aponta para carts.session_token. */
 export const CART_COOKIE = "cart_session";

@@ -5,7 +5,7 @@ import { PageTransition } from "@/components/PageTransition";
 import { Pagination } from "@/components/Pagination";
 import { ProductCard } from "@/components/ProductCard";
 import { getCategoryBySlug, getProductsByCategorySlug } from "@/lib/data/products";
-import { isPastLastPage, parsePage, STORE_PAGE_SIZE } from "@/lib/pagination";
+import { isPastLastPage, parsePage, STORE_PAGE_SIZE } from "@/lib/domain/pagination";
 import { listingCanonical } from "@/lib/seo";
 
 export async function generateMetadata(props: PageProps<"/categoria/[slug]">): Promise<Metadata> {

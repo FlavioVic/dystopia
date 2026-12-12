@@ -4,9 +4,9 @@ import { notFound } from "next/navigation";
 import { Pagination } from "@/components/Pagination";
 import { requireAdmin } from "@/lib/data/auth";
 import { listOrders } from "@/lib/data/admin";
-import { ADMIN_PAGE_SIZE, isPastLastPage, parsePage } from "@/lib/pagination";
+import { ADMIN_PAGE_SIZE, isPastLastPage, parsePage } from "@/lib/domain/pagination";
 import { formatPriceCents } from "@/lib/format";
-import { ORDER_STATUS_LABELS, orderStatusClass, type OrderStatus } from "@/lib/order-status";
+import { ORDER_STATUS_LABELS, orderStatusClass, type OrderStatus } from "@/lib/domain/order-status";
 
 export const metadata: Metadata = { title: "Pedidos · Admin" };
 

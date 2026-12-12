@@ -1,4 +1,4 @@
-import { FREE_SHIPPING_MIN_CENTS } from "@/lib/shipping";
+import { FREE_SHIPPING_MIN_CENTS } from "@/lib/domain/shipping";
 
 export function formatPriceCents(cents: number): string {
   return (cents / 100).toLocaleString("pt-BR", {
@@ -27,7 +27,7 @@ export function installmentText(
   return `${count}x de ${formatPriceCents(each)} sem juros`;
 }
 
-/** Regra fictícia de frete grátis (a mesma do checkout, em `lib/shipping.ts`). */
+/** Regra fictícia de frete grátis (a mesma do checkout, em `lib/domain/shipping.ts`). */
 export function isFreeShipping(priceCents: number): boolean {
   return priceCents >= FREE_SHIPPING_MIN_CENTS;
 }

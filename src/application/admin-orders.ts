@@ -25,7 +25,7 @@ import {
   manualTransitionBlock,
   ORDER_STATUS_LABELS,
   type OrderStatus,
-} from "@/lib/order-status";
+} from "@/lib/domain/order-status";
 import { CHECKOUT_SAGA_TYPE } from "@/saga/definitions/checkout";
 import { REFUND_SAGA_TYPE } from "@/saga/definitions/refund";
 import { getSagaByCorrelationId } from "@/saga/store";

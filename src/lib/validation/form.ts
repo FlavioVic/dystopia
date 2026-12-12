@@ -9,7 +9,7 @@
  */
 
 import { z } from "@/lib/zod";
-import { toCents } from "@/lib/money";
+import { toCents } from "@/lib/domain/money";
 
 export type FormResult<T> =
   { ok: true; values: T; errors: Record<string, never> } | { ok: false; errors: Record<string, string> };

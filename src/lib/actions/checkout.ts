@@ -13,7 +13,7 @@ import { db } from "@/db";
 import { placeOrder as placeOrderUseCase } from "@/composition/web";
 import { getCurrentUser } from "@/lib/data/auth";
 import { getCartToken } from "@/lib/data/cart";
-import type { CouponResult } from "@/lib/shipping";
+import type { CouponResult } from "@/lib/domain/shipping";
 import { isUuid } from "@/lib/validation/action-input";
 import { addressFormEcho, parseAddressForm, type AddressFormValues } from "@/lib/validation/address";
 import { findCartIdByToken } from "@/services/carts";

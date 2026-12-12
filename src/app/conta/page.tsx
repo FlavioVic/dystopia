@@ -5,7 +5,7 @@ import { getUserOrders } from "@/lib/data/orders";
 import { DeleteAccountForm } from "@/components/DeleteAccountForm";
 import { logout } from "@/lib/actions/auth";
 import { formatPriceCents } from "@/lib/format";
-import { ORDER_STATUS_LABELS, orderStatusClass, type OrderStatus } from "@/lib/order-status";
+import { ORDER_STATUS_LABELS, orderStatusClass, type OrderStatus } from "@/lib/domain/order-status";
 import { PRIVATE_PAGE } from "@/lib/seo";
 import { isDemoAccount } from "@/lib/site";
 

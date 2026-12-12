@@ -5,8 +5,8 @@
 import { z } from "@/lib/zod";
 import { checked, cents, formStrings, optionalCents, optionalText, parseForm, requiredText, wholeNumber } from "./form";
 
-// Dinheiro é regra compartilhada (produto, cupom…) — mora em @/lib/money.
-export { toCents } from "@/lib/money";
+// Dinheiro é regra compartilhada (produto, cupom…) — mora em @/lib/domain/money.
+export { toCents } from "@/lib/domain/money";
 
 /** Campo de texto avulso (ex.: URL da imagem no "novo produto"). */
 export function field(formData: FormData, key: string): string {

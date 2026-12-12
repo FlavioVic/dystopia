@@ -17,7 +17,7 @@ import {
   refundBlock,
   refundReturnsGoods,
   type OrderStatus,
-} from "@/lib/order-status";
+} from "@/lib/domain/order-status";
 import { REFUND_SAGA_TYPE } from "@/saga/definitions/refund";
 import { SAGA_STATUS_LABELS, sagaStatusClass } from "@/lib/saga-ui";
 

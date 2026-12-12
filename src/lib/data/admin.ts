@@ -2,9 +2,9 @@ import { cache } from "react";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, coupons, orders, products } from "@/db/schema";
-import { LOW_STOCK_MAX } from "@/lib/catalog-rules";
-import { REVENUE_STATUSES } from "@/lib/order-status";
-import type { Page } from "@/lib/pagination";
+import { LOW_STOCK_MAX } from "@/lib/domain/catalog-rules";
+import { REVENUE_STATUSES } from "@/lib/domain/order-status";
+import type { Page } from "@/lib/domain/pagination";
 import { listServiceRequests } from "@/services/service-requests";
 
 export const getAdminStats = cache(async () => {

@@ -7,7 +7,7 @@ import { INSTALLMENT_COUNT, INSTALLMENT_MIN_CENTS, formatPriceCents } from "@/li
 import { PROFILE } from "@/lib/portfolio";
 import { canonical } from "@/lib/seo";
 import { PROCESS, SERVICES } from "@/lib/services-catalog";
-import { FLAT_SHIPPING_CENTS, FREE_SHIPPING_MIN_CENTS } from "@/lib/shipping";
+import { FLAT_SHIPPING_CENTS, FREE_SHIPPING_MIN_CENTS } from "@/lib/domain/shipping";
 import { CONTACT_EMAIL, DEMO_ACCOUNT_EMAIL } from "@/lib/site";
 import { getStripePublishableKey } from "@/lib/stripe-public";
 import { LinkPending } from "@/components/LinkPending";

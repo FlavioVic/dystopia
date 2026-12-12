@@ -5,7 +5,7 @@ import { buttonCompact, buttonPrimary } from "@/components/Kit";
 import { PageTransition } from "@/components/PageTransition";
 import { getCart } from "@/lib/data/cart";
 import { formatPriceCents } from "@/lib/format";
-import { FREE_SHIPPING_MIN_CENTS } from "@/lib/shipping";
+import { FREE_SHIPPING_MIN_CENTS } from "@/lib/domain/shipping";
 import { PRIVATE_PAGE } from "@/lib/seo";
 
 export const metadata: Metadata = {

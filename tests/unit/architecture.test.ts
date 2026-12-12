@@ -36,6 +36,19 @@ function importsOf(relativePath: string): string[] {
 }
 
 describe("fronteiras da arquitetura", () => {
+  it("lib/domain é regra pura: não importa nada de fora da própria pasta", () => {
+    // Servidor e navegador importam essas regras (preço, frete, status do
+    // pedido). Um import de banco, pacote ou `node:*` aqui levaria IO para o
+    // bundle do cliente e tiraria a regra do alcance do teste unitário puro.
+    const files = sourceFiles("src/lib/domain");
+    assert.ok(files.length >= 6, "a pasta existe e tem as regras");
+    for (const file of files) {
+      for (const specifier of importsOf(file)) {
+        assert.ok(specifier.startsWith("./"), `${file} importa ${specifier} — lib/domain só importa da própria pasta`);
+      }
+    }
+  });
+
   // O worker de pé (container) monta a fila por `composition/worker.ts`; só a
   // raiz da borda web (`composition/web.ts`) pode falar com o Next.
   const backendFiles = [

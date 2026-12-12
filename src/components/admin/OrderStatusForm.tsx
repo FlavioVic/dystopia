@@ -9,11 +9,11 @@ import {
   nextStatuses,
   ORDER_STATUS_LABELS,
   type OrderStatus,
-} from "@/lib/order-status";
+} from "@/lib/domain/order-status";
 
 /**
  * Troca de status do pedido. O select só oferece transições válidas (a
- * máquina de estados está em `@/lib/order-status` e é revalidada no servidor)
+ * máquina de estados está em `@/lib/domain/order-status` e é revalidada no servidor)
  * — menos reembolsado e cancelado de pedido pago, que são do estorno.
  * Com uma saga do pedido ainda decidindo, não há o que escolher:
  * `lockedReason` (a mesma regra que o servidor aplica) explica por quê.

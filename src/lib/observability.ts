@@ -1,6 +1,6 @@
 import type { QueueMetrics } from "@/queue/metrics";
 import type { SagaMetrics } from "@/saga/metrics";
-import type { Discrepancy } from "./payment-reconciliation";
+import type { Discrepancy } from "./domain/payment-reconciliation";
 
 /**
  * Regras de alerta da operação, como função pura (testável sem banco).

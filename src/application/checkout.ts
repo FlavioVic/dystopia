@@ -22,7 +22,7 @@
 import { db } from "@/db";
 import { limitAction } from "@/lib/action-limits";
 import { formatPriceCents } from "@/lib/format";
-import { shippingFor } from "@/lib/shipping";
+import { shippingFor } from "@/lib/domain/shipping";
 import type { AddressFormValues } from "@/lib/validation/address";
 import { CHECKOUT_SAGA_TYPE, type CheckoutSagaPayload } from "@/saga/definitions/checkout";
 import { startSaga } from "@/saga/runner";

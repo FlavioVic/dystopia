@@ -27,7 +27,7 @@
  * `checkout.v1.ts`, para as sagas que começaram nela terminarem nela.
  */
 
-import { describeCancellation } from "@/lib/order-status";
+import { describeCancellation } from "@/lib/domain/order-status";
 import { PermanentError } from "@/shared/errors";
 import type {
   LocalStepBody,
