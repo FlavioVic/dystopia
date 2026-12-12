@@ -3,7 +3,7 @@
  * ("Tamanho: M" por linha) e saem como objeto para o `jsonb`.
  */
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { MAX_TEXT_LENGTH, formStrings, optionalCents, parseForm, requiredText, wholeNumber } from "./form";
 
 /** "Tamanho: M\nCor: Preto" → { Tamanho: "M", Cor: "Preto" } */

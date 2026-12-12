@@ -6,7 +6,7 @@
  * resultado de ferramenta.
  */
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 export const MAX_MESSAGE_CHARS = 1_000;
 /** Turnos enviados ao modelo: o começo de uma conversa longa sai primeiro. */

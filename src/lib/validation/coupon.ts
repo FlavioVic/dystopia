@@ -3,7 +3,7 @@
  * `services/coupons/rules.ts`; aqui é só "o que o admin digitou faz sentido?".
  */
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { checked, cents, formStrings, optionalCents, optionalText, parseForm, wholeNumber } from "./form";
 
 export const CODE_PATTERN = /^[A-Z0-9]{3,20}$/;

@@ -2,7 +2,7 @@
  * Endereço — compartilhado entre o checkout e a agenda da conta.
  */
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { formStrings, optionalText, parseForm, requiredText } from "./form";
 
 export const ZIP_PATTERN = /^\d{5}-?\d{3}$/;

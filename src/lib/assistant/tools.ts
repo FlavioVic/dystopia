@@ -8,7 +8,7 @@
  * que o modelo manda é palpite, igual valor vindo do cliente.
  */
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { findProductsForAssistant, getCategories } from "@/lib/data/products";
 import { getOrderByNumber, getUserOrders } from "@/lib/data/orders";
 import { formatPriceCents } from "@/lib/format";

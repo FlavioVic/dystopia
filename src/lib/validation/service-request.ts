@@ -2,7 +2,7 @@
  * Pedido de orçamento (/servicos).
  */
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { isServiceKind, type ServiceKind } from "@/lib/services-catalog";
 import { email, formStrings, MAX_NAME_LENGTH, parseForm } from "./form";
 

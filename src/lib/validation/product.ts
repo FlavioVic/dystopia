@@ -2,7 +2,7 @@
  * Formulário de produto do admin.
  */
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { checked, cents, formStrings, optionalCents, optionalText, parseForm, requiredText, wholeNumber } from "./form";
 
 // Dinheiro é regra compartilhada (produto, cupom…) — mora em @/lib/money.
