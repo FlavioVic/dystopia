@@ -6,11 +6,15 @@ import {
   canTransition,
   isOrderStatus,
   isTerminalStatus,
+  manualNextStatuses,
   manualStatusLock,
+  manualTransitionBlock,
   nextStatuses,
   ORDER_STATUSES,
   ORDER_STATUS_LABELS,
   orderStatusClass,
+  refundBlock,
+  refundReturnsGoods,
   REVENUE_STATUSES,
 } from "@/lib/order-status";
 
@@ -92,6 +96,61 @@ describe("máquina de estados", () => {
   it("nenhum status permite transição para si mesmo (quem trata isso é o serviço)", () => {
     for (const status of ORDER_STATUSES) {
       assert.equal(canTransition(status, status), false, `${status} → ${status}`);
+    }
+  });
+});
+
+describe("estorno pelo painel", () => {
+  it("pedido pago não vira reembolsado nem cancelado à mão: só pelo estorno, que devolve o dinheiro", () => {
+    for (const from of REVENUE_STATUSES) {
+      for (const to of ["refunded", "cancelled"] as const) {
+        if (!canTransition(from, to)) continue;
+        assert.match(manualTransitionBlock(from, to) ?? "", /Estornar/, `${from} → ${to}`);
+      }
+      assert.ok(!manualNextStatuses(from).includes("refunded"), `${from}: o select não oferece reembolsado`);
+      assert.ok(!manualNextStatuses(from).includes("cancelled"), `${from}: nem cancelado`);
+    }
+    assert.equal(manualTransitionBlock("paid", "shipped"), null, "o resto do fluxo segue à mão");
+    assert.equal(manualTransitionBlock("pending", "cancelled"), null, "pendente sem saga: nada foi cobrado");
+    assert.deepEqual(manualNextStatuses("paid"), ["processing", "shipped"]);
+  });
+
+  it("com o estorno em andamento (ou parado), o status é dele", () => {
+    for (const refund of ["running", "halted"]) {
+      assert.match(manualStatusLock("paid", "completed", refund) ?? "", /estorno/i, `estorno ${refund}`);
+    }
+    assert.equal(manualStatusLock("refunded", "completed", "completed"), null);
+    assert.match(manualStatusLock("pending", "halted") ?? "", /Estornar e cancelar/);
+  });
+
+  it("estorna pedido pago com o checkout concluído, ou checkout parado depois da cobrança", () => {
+    for (const status of REVENUE_STATUSES) {
+      assert.equal(refundBlock(status, "completed"), null, `${status} com checkout concluído`);
+      assert.equal(refundBlock(status, null), null, `${status} anterior à saga`);
+    }
+    for (const status of ["pending", "paid"] as const) {
+      assert.equal(refundBlock(status, "halted"), null, `checkout parado depois da cobrança, pedido ${status}`);
+    }
+  });
+
+  it("pedido pago e depois cancelado ou reembolsado à mão (antes do estorno existir): o dinheiro pode não ter voltado", () => {
+    assert.equal(refundBlock("cancelled", "completed"), null);
+    assert.equal(refundBlock("refunded", "completed"), null);
+  });
+
+  it("não estorna o que não foi cobrado nem o que a saga do checkout ainda decide", () => {
+    assert.match(refundBlock("pending", "running") ?? "", /andamento/);
+    assert.match(refundBlock("pending", "compensating") ?? "", /andamento/);
+    assert.match(refundBlock("cancelled", "compensated") ?? "", /desfeito/);
+    assert.match(refundBlock("pending", "failed") ?? "", /compensação/);
+    assert.match(refundBlock("pending", null) ?? "", /não foi pago/);
+    assert.match(refundBlock("cancelled", null) ?? "", /não foi pago/);
+  });
+
+  it("a mercadoria volta ao estoque só se não saiu da loja", () => {
+    for (const status of ["pending", "paid", "processing"] as const) assert.equal(refundReturnsGoods(status), true);
+    for (const status of ["shipped", "delivered", "cancelled", "refunded"] as const) {
+      assert.equal(refundReturnsGoods(status), false, status);
     }
   });
 });

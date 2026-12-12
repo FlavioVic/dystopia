@@ -5,6 +5,7 @@ import {
   escapeHtml,
   orderConfirmationEmail,
   passwordResetEmail,
+  refundEmail,
   serviceRequestAlertEmail,
 } from "@/services/notifications/templates";
 
@@ -50,6 +51,34 @@ describe("e-mail de compra", () => {
       SITE,
     );
     assert.ok(!old.html.includes("undefined") && !old.html.includes("NaN"));
+  });
+});
+
+describe("e-mail de estorno", () => {
+  const input = {
+    orderNumber: "DYS-2026-000042",
+    customerName: "Ana",
+    totalCents: 401_980,
+    paymentMethod: "credit_card",
+  };
+
+  it("diz quanto voltou, por onde e em que pé ficou o pedido (reembolsado ou cancelado)", () => {
+    const refunded = refundEmail({ ...input, orderStatus: "refunded" }, SITE);
+    assert.equal(refunded.subject, "Pedido DYS-2026-000042 estornado");
+    assert.match(refunded.text, /R\$\s4\.019,80/);
+    assert.match(refunded.text, /Cartão de crédito/);
+    assert.match(refunded.text, /reembolsado/);
+    assert.match(refunded.html, />Estornado</);
+    assert.match(refunded.html, /href="https:\/\/loja\.dev\/pedido\/DYS-2026-000042"[^>]*>Ver pedido</);
+    assert.ok(!refunded.subject.includes("!") && !refunded.text.includes("!"), "sem exclamação");
+
+    const cancelled = refundEmail({ ...input, orderStatus: "cancelled" }, SITE);
+    assert.match(cancelled.text, /cancelado/);
+  });
+
+  it("nome vem do cadastro (público): não vira marcação", () => {
+    const email = refundEmail({ ...input, customerName: "<b>Ana</b>", orderStatus: "refunded" }, SITE);
+    assert.ok(!email.html.includes("<b>Ana</b>"));
   });
 });
 

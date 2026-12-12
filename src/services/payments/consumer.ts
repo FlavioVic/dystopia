@@ -21,11 +21,14 @@ import {
   isPaymentMethod,
   isPaymentToken,
   isTestPaymentScenario,
+  LEDGER_MAX_PAGE,
   PAYMENT_AUTHORIZE,
+  PAYMENT_LEDGER,
   PAYMENT_REFUND,
   PAYMENT_STATUS,
   type AuthorizeCommand,
   type AuthorizeReply,
+  type LedgerCommand,
   type RefundCommand,
   type RefundReply,
   type StatusCommand,
@@ -34,7 +37,7 @@ import {
 } from "./contract";
 import { paymentsDb, type PaymentsTransaction } from "./db";
 import { cardProvider, type GatewayDeps } from "./gateway";
-import { authorizePayment, checkPaymentStatus, refundPayment, type AuthorizeOutcome } from "./index";
+import { authorizePayment, checkPaymentStatus, listLedger, refundPayment, type AuthorizeOutcome } from "./index";
 
 export { cardProvider };
 
@@ -46,8 +49,9 @@ export function createPaymentHandlers(deps?: GatewayDeps): Record<string, Messag
   return {
     [PAYMENT_AUTHORIZE]: (message) => handleAuthorize(message, deps),
     [PAYMENT_REFUND]: (message) =>
-      handle(message, parseRefund, async (tx, command): Promise<RefundReply> => refundPayment(tx, command)),
+      handle(message, parseRefund, async (tx, command): Promise<RefundReply> => refundPayment(tx, command, deps)),
     [PAYMENT_STATUS]: (message) => handleStatus(message, deps),
+    [PAYMENT_LEDGER]: (message) => handle(message, parseLedger, (tx, command) => listLedger(tx, command)),
   };
 }
 
@@ -180,10 +184,25 @@ function legacyToken(payload: Record<string, unknown>): string | undefined {
 }
 
 function parseRefund(payload: Record<string, unknown>): RefundCommand {
-  const { orderId, idempotencyKey } = payload;
+  const { orderId, idempotencyKey, requireCharge } = payload;
   if (typeof orderId !== "string") throw invalid(PAYMENT_REFUND, "orderId");
   if (typeof idempotencyKey !== "string") throw invalid(PAYMENT_REFUND, "idempotencyKey");
-  return { orderId, idempotencyKey };
+  if (requireCharge !== undefined && typeof requireCharge !== "boolean") throw invalid(PAYMENT_REFUND, "requireCharge");
+  return { orderId, idempotencyKey, ...(requireCharge ? { requireCharge } : {}) };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseLedger(payload: Record<string, unknown>): LedgerCommand {
+  const { since, after, limit } = payload;
+  if (since !== undefined && (typeof since !== "string" || Number.isNaN(Date.parse(since)))) {
+    throw invalid(PAYMENT_LEDGER, "since");
+  }
+  if (after !== undefined && (typeof after !== "string" || !UUID.test(after))) throw invalid(PAYMENT_LEDGER, "after");
+  if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > LEDGER_MAX_PAGE) {
+    throw invalid(PAYMENT_LEDGER, "limit");
+  }
+  return { ...(since ? { since } : {}), ...(after ? { after } : {}), limit };
 }
 
 function parseStatus(payload: Record<string, unknown>): StatusCommand {

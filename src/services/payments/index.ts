@@ -1,6 +1,6 @@
 /**
  * Serviço de pagamento — responsabilidade única: autorizar, estornar e dizer
- * o que aconteceu com uma cobrança. Os dados são dele (banco próprio,
+ * o que aconteceu com uma cobrança (uma por vez, ou o extrato). Os dados são dele (banco próprio,
  * `./db.ts`); quem está de fora só vê o que as respostas do contrato trazem.
  *
  * Idempotência em duas camadas:
@@ -18,10 +18,17 @@
  * esgotadas em que é CERTO que nada foi cobrado (`notCharged`).
  */
 
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { createLogger } from "@/lib/logger";
-import { AppError, errorCode, errorMessage, isRetryable, RetryableError } from "@/shared/errors";
-import type { AuthorizeReply, PaymentMethod, StatusReply } from "./contract";
+import { AppError, errorCode, errorMessage, isRetryable, PermanentError, RetryableError } from "@/shared/errors";
+import {
+  LEDGER_MAX_PAGE,
+  type AuthorizeReply,
+  type LedgerCommand,
+  type LedgerReply,
+  type PaymentMethod,
+  type StatusReply,
+} from "./contract";
 import type { PaymentsDatabase, PaymentsExecutor, PaymentsTransaction } from "./db";
 import { charge, lookup, PROVIDER, providerFor, reverse, type ChargeResult, type GatewayDeps } from "./gateway";
 import { payments } from "./schema";
@@ -281,30 +288,98 @@ async function releaseClaim(
 /** Compensação de `authorizePayment`: estorna o que foi cobrado. */
 export async function refundPayment(
   executor: PaymentsExecutor,
-  input: { orderId: string; idempotencyKey?: string },
+  input: { orderId: string; idempotencyKey?: string; requireCharge?: boolean },
+  deps?: GatewayDeps,
 ): Promise<{ refunded: boolean }> {
-  const payment = input.idempotencyKey
+  let payment = input.idempotencyKey
     ? await executor.query.payments.findFirst({ where: eq(payments.idempotencyKey, input.idempotencyKey) })
     : await executor.query.payments.findFirst({ where: eq(payments.orderId, input.orderId) });
+  // Cobrança antiga, de antes da chave de idempotência: acha pelo pedido.
+  if (!payment && input.requireCharge) {
+    payment = await executor.query.payments.findFirst({
+      where: and(eq(payments.orderId, input.orderId), isNull(payments.idempotencyKey)),
+    });
+  }
 
-  if (!payment || payment.status === "failed") return { refunded: false };
+  if (!payment || payment.status === "failed") {
+    if (input.requireCharge) {
+      throw new PermanentError("nothing_to_refund", "Pagamentos não tem cobrança aprovada para este pedido.", {
+        orderId: input.orderId,
+      });
+    }
+    return { refunded: false };
+  }
   if (payment.status === "refunded") return { refunded: true };
   // Cobrança ainda sem resultado: não há o que estornar AINDA.
   if (payment.status === "pending") throw inProgress(payment.idempotencyKey ?? input.orderId);
 
-  await reverse({
-    transactionId: payment.transactionId,
-    provider: payment.provider,
-    idempotencyKey: payment.idempotencyKey ?? `payment:${payment.id}`,
-  });
+  await reverse(
+    {
+      transactionId: payment.transactionId,
+      provider: payment.provider,
+      idempotencyKey: payment.idempotencyKey ?? `payment:${payment.id}`,
+    },
+    deps,
+  );
 
   const updated = await executor
     .update(payments)
     .set({ status: "refunded" })
     .where(and(eq(payments.id, payment.id), inArray(payments.status, ["authorized", "paid"])))
     .returning({ id: payments.id });
+  if (updated.length > 0) return { refunded: true };
 
-  return { refunded: updated.length > 0 };
+  // Outra cópia do comando estornou no meio-tempo (o provedor viu a mesma
+  // chave): estornado é estornado, para quem pediu também.
+  const current = await executor.query.payments.findFirst({
+    where: eq(payments.id, payment.id),
+    columns: { status: true },
+  });
+  return { refunded: current?.status === "refunded" };
+}
+
+/**
+ * Extrato para a conciliação (`payments.ledger`): as cobranças que deixam
+ * dinheiro com a loja (`authorized`, `paid`) ou que ainda não têm resultado
+ * (`pending`, ou `interrupted` se ninguém está cobrando), em ordem de id,
+ * uma página por vez. Recusadas e estornadas não entram: não há o que
+ * conferir nelas. Só lê.
+ */
+export async function listLedger(executor: PaymentsExecutor, input: LedgerCommand): Promise<LedgerReply> {
+  const limit = Math.max(1, Math.min(input.limit, LEDGER_MAX_PAGE));
+  const rows = await executor
+    .select({
+      id: payments.id,
+      orderId: payments.orderId,
+      status: payments.status,
+      amountCents: payments.amountCents,
+      outcomeUnknown: payments.outcomeUnknown,
+      createdAt: payments.createdAt,
+      claimActive: sql<boolean>`coalesce(${payments.claimedUntil} > now(), false)`,
+    })
+    .from(payments)
+    .where(
+      and(
+        inArray(payments.status, ["pending", "authorized", "paid"]),
+        input.since ? gte(payments.createdAt, new Date(input.since)) : undefined,
+        input.after ? gt(payments.id, input.after) : undefined,
+      ),
+    )
+    .orderBy(asc(payments.id))
+    .limit(limit + 1);
+
+  const page = rows.slice(0, limit);
+  return {
+    entries: page.map((row) => ({
+      paymentId: row.id,
+      orderId: row.orderId,
+      state: row.status === "pending" && !row.claimActive ? "interrupted" : row.status,
+      amountCents: row.amountCents,
+      outcomeUnknown: row.outcomeUnknown,
+      createdAt: row.createdAt.toISOString(),
+    })),
+    next: rows.length > limit ? page[page.length - 1].id : null,
+  };
 }
 
 /** O estado de uma cobrança na linguagem do contrato. */

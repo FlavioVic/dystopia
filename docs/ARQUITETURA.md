@@ -11,7 +11,7 @@ estoque, pagamento ou fila.
 |---|---|
 | `docker compose up -d` | Postgres de dev (porta 5544) + RabbitMQ (5672, painel 15672) |
 | `npm run dev` | App em http://localhost:3000 |
-| `npm run worker` | Consome as filas `saga` e `notifications`, publica a outbox (relay) e reconcilia — suba junto do dev |
+| `npm run worker` | Consome as filas `saga` e `notifications`, publica a outbox (relay), reconcilia e concilia pagamentos × pedidos — suba junto do dev |
 | `npm run worker:payments` | Processo do serviço de pagamentos (fila `payments`) — sem ele, todo pedido fica "processando" |
 | `npm run reconcile` | Reconciliação manual (libera leases, recria avanço de saga parada) |
 | `npm test` | Suíte completa (cria/migra `dystopia_test` e usa filas `dystopia_test.*` sozinho) |
@@ -126,6 +126,22 @@ A saga roda na versão da definição com que começou (`sagas.definition_versio
 A v1 (cobrança antes do cupom, tudo compensável) fica em
 `definitions/checkout.v1.ts` até não haver saga dela em andamento.
 
+```
+estorno pelo painel (src/application/refunds.ts → SAGA refund v1)
+  "Estornar" (pedido pago) / "Estornar e cancelar" (checkout em halted)
+  └─ 1 transação, com o pedido travado: [encerra o checkout parado] + saga refund + mensagem
+  1 refund-payment   payments (remoto: payments.refund)   retentável — o dinheiro primeiro
+  2 restock          inventory                            retentável (pulado se despachado)
+  3 release-coupon   coupons                              retentável (idem)
+  4 settle-order     orders → refunded (ou cancelled)     retentável
+  5 notify-refund    notifications                        retentável
+  não andou → halted (alerta crítico + Retomar); nunca compensa
+
+conciliação (src/application/payment-reconciliation.ts, no máximo 1×/hora)
+  loja ── payments.ledger (página) ──▶ pagamentos ── reconciliation.ledger ──▶ loja
+  foto do extrato → compara com pedidos + sagas → divergência = alerta crítico
+```
+
 Estado durável: `sagas` (instância), `saga_steps` (log por passo = registro de
 idempotência), `outbox` (caixa de saída) e as filas no RabbitMQ. Visível em
 `/admin/orquestracao`.
@@ -177,9 +193,11 @@ dead-letter-exchange de volta para a de trabalho) e a DLQ `<p>.<fila>.dlq`. `<p>
    `RetryableError` (transitório → backoff). Erro desconhecido é tratado como
    transitório de propósito.
 6. **Compensação é idempotente** e nunca lança por estado terminal.
-6a. **Depois do pivô nada se desfaz.** A cobrança aprovada obriga a saga a
-   terminar: passo retentável que não anda para a saga em `halted` (alerta
-   crítico + "Retomar" no painel), nunca estorna.
+6a. **Depois do pivô nada se desfaz sozinho.** A cobrança aprovada obriga a
+   saga a terminar: passo retentável que não anda para a saga em `halted`
+   (alerta crítico + "Retomar" no painel), nunca estorna. Estornar é decisão
+   de gente: o botão do painel começa a saga `refund`, que devolve o dinheiro
+   ANTES de mexer em estoque, cupom e status.
 6b. **Passo remoto tem prazo** (`timeoutMs` + `status` no passo). Vencido, a
    reconciliação pergunta o status ao outro serviço (ou reenvia o comando, que
    por isso tem que ser idempotente). Resultado desconhecido nunca vira
@@ -201,8 +219,11 @@ dead-letter-exchange de volta para a de trabalho) e a DLQ `<p>.<fila>.dlq`. `<p>
     (`transitionOrder`, `markOrderCancelled`). Não faça `update orders set
     status` na mão: o pedido mudaria sem deixar histórico. `transitionOrder`
     grava com `WHERE status = <o que leu>` (escrita concorrente não é
-    sobrescrita). Enquanto a saga do pedido pode mexer nele, o painel não
-    muda o status (`manualStatusLock`, aplicado em `application/admin-orders.ts`).
+    sobrescrita). Enquanto uma saga do pedido (checkout ou estorno) pode
+    mexer nele, o painel não muda o status (`manualStatusLock`, aplicado em
+    `application/admin-orders.ts`), e pedido pago só vira reembolsado ou
+    cancelado pelo estorno (`manualTransitionBlock`): trocar o rótulo não
+    devolve o dinheiro.
 11. Arquivo `"use server"` só pode exportar função async — constante, tipo e
     função sync vão para outro módulo. É por isso que validação de formulário
     mora em `lib/validation/*` (product, review, address, coupon, variant),

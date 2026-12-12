@@ -1,7 +1,7 @@
 /**
  * Serviço de notificação — responsabilidade única: avisar por e-mail (o
- * cliente, na confirmação do pedido; o responsável técnico, a cada pedido de
- * orçamento; quem opera, quando a operação tem alerta crítico).
+ * cliente, na confirmação e no estorno do pedido; o responsável técnico, a
+ * cada pedido de orçamento; quem opera, quando a operação tem alerta crítico).
  *
  * Em duas metades, por causa do outbox:
  * 1. aqui, dentro da transação do passo da saga: grava a notificação
@@ -15,7 +15,13 @@ import { eq } from "drizzle-orm";
 import type { Executor } from "@/db";
 import { notifications } from "@/db/schema";
 import { enqueue } from "@/queue";
-import { operationalAlertEmail, orderConfirmationEmail, serviceRequestAlertEmail } from "./templates";
+import {
+  operationalAlertEmail,
+  orderConfirmationEmail,
+  refundEmail,
+  serviceRequestAlertEmail,
+  type RefundEmailInput,
+} from "./templates";
 
 /** Fila das entregas de e-mail. */
 export const NOTIFICATIONS_QUEUE = "notifications";
@@ -48,6 +54,24 @@ export async function sendOrderConfirmation(
     html: email.html,
     correlationId: input.orderNumber,
     dedupeKey: orderConfirmationDedupeKey(input.orderNumber),
+  });
+}
+
+export type RefundNoticeInput = RefundEmailInput & { recipient: string };
+
+/** Aviso de estorno: um por pedido (o passo da saga de estorno pode rodar de novo). */
+export async function sendRefundNotice(
+  executor: Executor,
+  input: RefundNoticeInput,
+): Promise<{ notificationId: string; duplicate: boolean }> {
+  const email = refundEmail(input);
+  return record(executor, {
+    recipient: input.recipient,
+    subject: email.subject,
+    body: email.text,
+    html: email.html,
+    correlationId: input.orderNumber,
+    dedupeKey: `order-refund:${input.orderNumber}`,
   });
 }
 

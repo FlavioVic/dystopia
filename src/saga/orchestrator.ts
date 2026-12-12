@@ -704,9 +704,14 @@ export async function getSagaWithSteps(sagaId: string) {
   });
 }
 
-export async function getSagaByCorrelationId(correlationId: string) {
-  return db.query.sagas.findFirst({
-    where: eq(sagas.correlationId, correlationId),
+/**
+ * A saga mais recente de um tipo para uma correlação (o número do pedido).
+ * O tipo é obrigatório: o mesmo pedido tem a saga do checkout e, se for
+ * estornado, a do estorno.
+ */
+export async function getSagaByCorrelationId(correlationId: string, type: string, executor: Executor = db) {
+  return executor.query.sagas.findFirst({
+    where: and(eq(sagas.correlationId, correlationId), eq(sagas.type, type)),
     orderBy: [desc(sagas.createdAt)],
     with: { steps: { orderBy: [asc(sagaSteps.position)] } },
   });

@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/data/auth";
 import { getAdminOrder } from "@/lib/data/admin";
 import { OrderStatusForm } from "@/components/admin/OrderStatusForm";
+import { RefundButton } from "@/components/admin/RefundButton";
+import { SagaResumeButton } from "@/components/admin/SagaResumeButton";
 import { SagaTimeline } from "@/components/admin/SagaTimeline";
 import { getSagaForOrder } from "@/lib/data/orchestration";
 import { formatPriceCents, paymentMethodLabel } from "@/lib/format";
@@ -12,8 +14,12 @@ import {
   manualStatusLock,
   ORDER_STATUS_LABELS,
   orderStatusClass,
+  refundBlock,
+  refundReturnsGoods,
   type OrderStatus,
 } from "@/lib/order-status";
+import { REFUND_SAGA_TYPE } from "@/saga/definitions/refund";
+import { SAGA_STATUS_LABELS, sagaStatusClass } from "@/lib/saga-ui";
 
 export const metadata: Metadata = { title: "Pedido · Admin" };
 
@@ -23,9 +29,15 @@ export default async function AdminOrderDetail(props: PageProps<"/admin/pedidos/
   const order = await getAdminOrder(orderNumber);
   if (!order) notFound();
 
-  const saga = await getSagaForOrder(orderNumber);
-  // A mesma regra que o servidor aplica ao salvar: a tela só explica.
-  const statusLock = isOrderStatus(order.status) ? manualStatusLock(order.status, saga?.status ?? null) : null;
+  const [saga, refund] = await Promise.all([
+    getSagaForOrder(orderNumber),
+    getSagaForOrder(orderNumber, REFUND_SAGA_TYPE),
+  ]);
+  const status = isOrderStatus(order.status) ? order.status : null;
+  // As mesmas regras que o servidor aplica ao salvar e ao estornar: a tela só explica.
+  const statusLock = status ? manualStatusLock(status, saga?.status ?? null, refund?.status ?? null) : null;
+  const canRefund = status != null && !refund && refundBlock(status, saga?.status ?? null) == null;
+  const haltedCheckout = saga?.status === "halted";
   // Resumo que o pedido guardou da resposta da cobrança (pagamentos tem banco próprio).
   const payment = order.paymentMethod
     ? { method: order.paymentMethod, status: order.paymentStatus ?? "paid", provider: order.paymentProvider ?? "—" }
@@ -75,6 +87,51 @@ export default async function AdminOrderDetail(props: PageProps<"/admin/pedidos/
           </div>
         </div>
       </div>
+
+      {refund || canRefund ? (
+        <div className="mt-5 rounded-xl border border-border bg-background-elevated p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="label text-foreground-muted">Estorno</h3>
+            {refund ? (
+              <span className={`label whitespace-nowrap px-2 py-0.5 ${sagaStatusClass(refund.status)}`}>
+                {SAGA_STATUS_LABELS[refund.status] ?? refund.status}
+              </span>
+            ) : null}
+          </div>
+          {refund ? (
+            <div className="mt-3">
+              <SagaTimeline
+                showErrors
+                steps={refund.steps.map((step) => ({
+                  id: step.id,
+                  name: step.name,
+                  status: step.status,
+                  attempts: step.attempts,
+                  error: step.error,
+                }))}
+              />
+              {refund.status === "halted" ? (
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-foreground-muted">
+                  <span>{refund.lastError}</span>
+                  <SagaResumeButton sagaId={refund.id} />
+                </div>
+              ) : null}
+            </div>
+          ) : status ? (
+            <div className="mt-3 flex flex-col gap-3 text-sm text-foreground-muted">
+              <p>
+                {haltedCheckout
+                  ? "O checkout parou depois da cobrança. Estornar e cancelar devolve o pagamento, o estoque e o cupom e cancela o pedido — em vez de retomar."
+                  : `Devolve o pagamento em pagamentos e então marca o pedido como reembolsado. ${refundReturnsGoods(status) ? "As unidades voltam ao estoque e o uso do cupom, ao cupom." : "A mercadoria não volta ao estoque: já saiu da loja (ou o pedido foi encerrado à mão)."} O cliente recebe um e-mail.`}
+              </p>
+              <RefundButton
+                orderNumber={order.orderNumber}
+                label={haltedCheckout ? "Estornar e cancelar" : "Estornar"}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_18rem]">
         <div className="overflow-hidden rounded-xl border border-border">

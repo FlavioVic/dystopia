@@ -5,6 +5,7 @@
  * mesmas filas, mesma política de retry.
  */
 
+import { reconciliationHandlers, startPaymentReconciliation } from "@/application/payment-reconciliation";
 import { db } from "@/db";
 import { createLogger } from "@/lib/logger";
 import { sagaHandlers } from "@/queue/handlers";
@@ -42,7 +43,17 @@ export const ALL_OUTBOXES: NamedOutbox[] = [STORE_OUTBOX, PAYMENTS_OUTBOX];
 const OUTBOX_RETENTION_MS = 7 * 24 * 60 * 60_000;
 
 export function workerHandlers(): Handlers {
-  return { ...sagaHandlers, ...paymentHandlers, ...createNotificationHandlers() };
+  return { ...sagaHandlers, ...reconciliationHandlers, ...paymentHandlers, ...createNotificationHandlers() };
+}
+
+/**
+ * Conciliação entre pagamentos e pedidos, se já passou o intervalo: pede a
+ * primeira página do extrato e volta — o resto anda pela fila. Chamar sempre
+ * que quiser; quem decide se roda é o intervalo mínimo.
+ */
+export async function reconcilePayments(): Promise<void> {
+  const result = await startPaymentReconciliation();
+  if (result.started) logger.info("conciliação de pagamentos pedida", { runId: result.runId });
 }
 
 /**
@@ -85,6 +96,8 @@ export type InlineRunOptions = {
   reconcile?: boolean;
   /** Faxina (rate limit, outbox publicada) — só o cron. */
   housekeeping?: boolean;
+  /** Conciliação entre pagamentos e pedidos (no máximo uma por hora) — cron e admin. */
+  reconcilePayments?: boolean;
 };
 
 const emptyReport = (): DrainReport => ({ received: 0, acked: 0, retried: 0, dead: 0 });
@@ -100,6 +113,7 @@ export async function runInlineWorker(
 ): Promise<DrainReport & { reconciled?: ReconcileReport }> {
   const reconciled = options.reconcile ? await isolated("reconciliação", () => reconcile()) : undefined;
   if (options.housekeeping) await isolated("faxina", housekeeping);
+  if (options.reconcilePayments) await isolated("conciliação de pagamentos", reconcilePayments);
   const report =
     (await isolated("dreno", () =>
       drainQueues({

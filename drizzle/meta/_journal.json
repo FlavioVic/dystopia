@@ -155,6 +155,13 @@
       "when": 1797024124300,
       "tag": "0021_curvy_kronos",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797026483121,
+      "tag": "0022_fearless_justice",
+      "breakpoints": true
     }
   ]
 }

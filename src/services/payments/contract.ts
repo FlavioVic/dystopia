@@ -26,6 +26,14 @@ export const PAYMENT_REFUND = "payments.refund";
  * `authorize`/`refund` não chega no prazo.
  */
 export const PAYMENT_STATUS = "payments.status";
+/**
+ * Consulta: o extrato das cobranças aprovadas ou sem resultado, uma página
+ * por vez (`LedgerCommand` → `LedgerReply`). Só lê — é com ele que a loja
+ * concilia pagamentos e pedidos sem ler o banco de pagamentos.
+ */
+export const PAYMENT_LEDGER = "payments.ledger";
+/** Teto de uma página do extrato. */
+export const LEDGER_MAX_PAGE = 500;
 
 export const PAYMENT_METHODS = ["credit_card", "pix", "boleto", "paypal"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
@@ -79,6 +87,13 @@ export function isCardPaymentMethodId(value: unknown): value is string {
 export type RefundCommand = {
   orderId: string;
   idempotencyKey: string;
+  /**
+   * Sem cobrança aprovada para estornar, recusa (`nothing_to_refund`) em vez
+   * de responder `{ refunded: false }`. Quem estorna um pedido pago (o painel)
+   * quer saber; quem compensa um checkout (v1) não — lá, não cobrado é o
+   * mesmo que estornado.
+   */
+  requireCharge?: boolean;
 };
 
 /** Resumo da cobrança aprovada — quem pediu guarda isto (o pedido mostra ao cliente). */
@@ -126,3 +141,26 @@ export type StatusReply = { state: PaymentState } & Partial<AuthorizeReply> & {
 export function isPaymentState(value: unknown): value is PaymentState {
   return typeof value === "string" && (PAYMENT_STATES as readonly string[]).includes(value);
 }
+
+export type LedgerCommand = {
+  /** ISO 8601: só cobranças criadas desde então (ausente = todas). */
+  since?: string;
+  /** Cursor: a página começa depois deste `paymentId` (ausente = do começo). */
+  after?: string;
+  limit: number;
+};
+
+/** Uma cobrança do extrato. `state`: `authorized`, `paid`, `pending` ou `interrupted`. */
+export type LedgerEntry = {
+  paymentId: string;
+  orderId: string;
+  state: PaymentState;
+  amountCents: number;
+  /** A última tentativa terminou sem saber se o provedor cobrou. */
+  outcomeUnknown: boolean;
+  /** ISO 8601 — quando a cobrança começou. */
+  createdAt: string;
+};
+
+/** `next` = cursor da próxima página; `null` = acabou. */
+export type LedgerReply = { entries: LedgerEntry[]; next: string | null };
