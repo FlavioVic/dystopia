@@ -337,6 +337,15 @@ revise o SQL → `npm run db:migrate`. Nunca edite migration já aplicada.
   cada efeito (estoque, cupom, cobrança, e-mail, carrinho) aconteceu uma vez
   e nada sobrou em fila. Leva ~35 s, porque espera o lease do morto vencer
   (30 s, o de produção).
+- `tests/integration/chaos-network.test.ts` — caos de rede: o worker de
+  verdade fica de pé, e o que cai é a rede até o Postgres e o RabbitMQ, por
+  um proxy TCP dentro do teste (`helpers/flaky-proxy.ts`, sem toxiproxy nem
+  container a mais). No corte (conexões com RST, novas recusadas por um
+  tempo), o worker tem que ficar de pé e reconectar. Na partição (a rede para
+  sem fechar nada, por mais que o lease), outro worker assume, e as gravações
+  atrasadas do isolado não podem aplicar nada. ~70 s, as duas esperas do
+  lease. Foi este teste que achou a conexão emprestada sem ouvinte de `error`
+  (`db/index.ts`).
 - `tests/integration/saga-lease.test.ts` — o outro lado do lease: o executor
   que NÃO morreu, só sumiu além do prazo e voltou (o zumbi). Ele fica preso
   num lock de linha no meio da baixa de estoque, outro assume e ele volta.
