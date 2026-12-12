@@ -187,7 +187,9 @@ dead-letter-exchange de volta para a de trabalho) e a DLQ `<p>.<fila>.dlq`. `<p>
 4. **Tentativa é contada antes de executar** — crash no meio não vira retry
    infinito: a tentativa que passaria do máximo não executa (o passo falha
    com `attempts_exhausted`; na compensação, a saga vai para `failed`). Vale
-   para aplicar e para desfazer, cada um com o seu contador.
+   para aplicar e para desfazer, cada um com o seu contador. De `failed`, o
+   painel (**Desfazer de novo**) volta a saga a `compensating` com o contador
+   de desfazer zerado, depois de alguém corrigir a causa.
 5. **Erro tem taxonomia** (`src/shared/errors.ts`): `PermanentError` (regra
    de negócio → compensa já, ou para em `halted` depois do pivô) vs
    `RetryableError` (transitório → backoff). Erro desconhecido é tratado como

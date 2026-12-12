@@ -530,7 +530,7 @@ export const sagaStatusEnum = pgEnum("saga_status", [
   "completed", // todos os passos confirmados
   "compensating", // falhou; desfazendo o que já tinha sido aplicado
   "compensated", // desfeito com sucesso (pedido cancelado)
-  "failed", // a própria compensação falhou — exige intervenção manual
+  "failed", // a própria compensação falhou — corrigir a causa e "Desfazer de novo" no painel
   // Passo depois do ponto sem volta (pivô) não andou: a saga não desfaz nada
   // (o pagamento já foi aprovado) e espera alguém corrigir a causa e retomar.
   "halted",
