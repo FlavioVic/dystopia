@@ -1,10 +1,11 @@
 import { cache } from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq, gt } from "drizzle-orm";
 import { isPasswordResetLinkValid } from "@/application/password-reset";
 import { db, type Executor } from "@/db";
 import { mfaCredentials, sessions, users } from "@/db/schema";
-import { withReturnPath } from "@/lib/return-path";
+import { PATHNAME_HEADER, withReturnPath } from "@/lib/return-path";
 import { readSessionToken } from "@/lib/session";
 import { hashSessionToken } from "@/services/sessions";
 
@@ -81,12 +82,17 @@ export function isAdmin(user: CurrentUser | null): user is CurrentUser {
 }
 
 /**
- * Exige admin. Sem login (ou cliente) → /entrar; admin ainda sem
- * autenticador → cadastra primeiro, em /conta/seguranca.
+ * Exige admin. Sem login → /entrar, levando a página do painel que foi pedida
+ * (o layout não recebe a URL: ela vem do proxy, em `x-pathname`, e
+ * `withReturnPath` confere). Cliente logado → /entrar SEM volta: o /entrar
+ * manda quem já tem sessão para o destino, e o destino seria o painel de
+ * novo — laço. Admin ainda sem autenticador → cadastra primeiro, em
+ * /conta/seguranca.
  */
 export async function requireAdmin(): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user || user.role !== "admin") redirect("/entrar");
+  if (!user) redirect(withReturnPath("/entrar", (await headers()).get(PATHNAME_HEADER)));
+  if (user.role !== "admin") redirect("/entrar");
   if (!user.mfaEnabled) redirect("/conta/seguranca");
   return user;
 }

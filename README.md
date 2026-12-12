@@ -16,8 +16,10 @@ responde (aprovar, recusar, instável, fora do ar) para ver a saga reagir.
 ## Destaques
 
 - **Checkout em seis passos atômicos** (estoque, cupom, pagamento,
-  confirmação, carrinho, aviso), cada um num serviço. Se um falha de vez, os
-  anteriores são desfeitos em ordem reversa.
+  confirmação, carrinho, aviso), cada um num serviço. A cobrança é o pivô:
+  até ela, uma falha de vez desfaz os passos anteriores em ordem reversa;
+  depois dela, os passos só andam para a frente — tentam de novo e, se não
+  andarem, a saga para em `halted` para alguém retomar no painel.
 - **RabbitMQ com outbox transacional**: a mensagem nasce no mesmo commit do
   pedido e um relay publica com *publisher confirm*. Retry com backoff em
   filas de espera (TTL + dead-letter exchange), DLQ com reprocessamento no

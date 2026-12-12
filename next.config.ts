@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { blobPublicHostname } from "./src/lib/blob-host";
+import { legacyHostRedirects } from "./src/lib/legacy-host";
 
 /* Fotos enviadas pelo painel: só o store da loja (ver src/lib/blob-host.ts). */
 const blobHost = blobPublicHostname(process.env);
@@ -27,6 +28,11 @@ const nextConfig: NextConfig = {
        * do multipart. A Vercel corta o corpo em 4,5 MB de qualquer jeito. */
       bodySizeLimit: "3.5mb",
     },
+  },
+  /* Domínio antigo (dystopia-wheat) → o de produção, 308 com caminho e busca
+   * (ver src/lib/legacy-host.ts). */
+  async redirects() {
+    return legacyHostRedirects();
   },
   /* Headers de segurança em toda resposta. A CSP completa (com nonce por
    * request) vem do `src/proxy.ts`; esta `frame-ancestors` cobre o que o proxy

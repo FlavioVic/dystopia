@@ -12,6 +12,15 @@
 
 export const RETURN_PARAM = "volta";
 
+/**
+ * Header de request com o caminho (e a busca) da página pedida, posto pelo
+ * `src/proxy.ts`. Layout não recebe a URL, e o do admin precisa dela para
+ * mandar para `/entrar` levando o `?volta=`. É palpite como qualquer header
+ * (onde o proxy não roda, ex. prefetch, chega o que o navegador mandou):
+ * passa por `safeReturnPath` antes de virar destino.
+ */
+export const PATHNAME_HEADER = "x-pathname";
+
 /** Origem fictícia só para o parser resolver o caminho; nunca sai daqui. */
 const BASE = "http://dystopia.invalid";
 const MAX_LENGTH = 512;

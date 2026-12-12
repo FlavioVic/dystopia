@@ -261,7 +261,9 @@ relay consultando a outbox a cada 500 ms não deixaria o banco serverless dormir
 **Decisão.** Com `INLINE_WORKER=1`, ninguém fica de pé: quem deixa mensagem na
 outbox (checkout, orçamento), a página do pedido em andamento e o painel de
 orquestração publicam a outbox e drenam o RabbitMQ por *pull* depois de
-responder (`after()`), e um cron diário é a rede de segurança. Os handlers são
+responder (`after()`), e o agendador é a rede de segurança: o GitHub Actions
+chama `/api/cron/fila` de hora em hora (`.github/workflows/cron-fila.yml`) e o
+cron diário da Vercel fica de reserva, caso o do GitHub pare. Os handlers são
 os **mesmos** do worker de pé (`composition/worker.ts`) — a fila e a saga não
 mudam.
 
@@ -270,7 +272,9 @@ caso de uso grava pedido, saga e mensagem e avisa `afterCommit`; quem liga esse
 aviso ao dreno é a raiz de composição da borda web (`composition/web.ts`). Quem
 executa a saga é sempre o consumidor da fila — em container ou no dreno.
 
-**Preço.** Sem tráfego, um retry pode esperar o próximo request ou o cron. Com
+**Preço.** Sem tráfego, um retry pode esperar o próximo request ou a próxima
+chamada do agendador — até uma hora (menos que isso acordaria o banco vezes
+demais: a conta das horas do Neon está em [`DEPLOY.md`](DEPLOY.md) › 4). Com
 tráfego real, o caminho é subir o `docker/Dockerfile.worker` num container e desligar
 a flag.
 

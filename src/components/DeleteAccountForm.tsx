@@ -1,13 +1,16 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { FormAlert, fieldLabelClass, inputClass } from "@/components/Kit";
+import { useActionState, useRef, useState } from "react";
+import { Field, FormAlert } from "@/components/Kit";
+import { useFocusFirstError } from "@/components/useFocusFirstError";
 import { deleteMyAccount, type DeleteAccountState } from "@/lib/actions/account";
 
 /** Fechado por padrão: abrir, ler o que some e confirmar com a senha. */
 export function DeleteAccountForm() {
   const [open, setOpen] = useState(false);
   const [state, formAction, pending] = useActionState<DeleteAccountState, FormData>(deleteMyAccount, undefined);
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusFirstError(formRef, state);
 
   if (!open) {
     return (
@@ -22,25 +25,21 @@ export function DeleteAccountForm() {
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-4 border border-signal p-5">
+    <form ref={formRef} action={formAction} className="flex flex-col gap-4 border border-signal p-5">
       <p className="text-sm leading-relaxed text-foreground">
         Apaga de vez a conta, os endereços, os pedidos, as avaliações, os favoritos, os pedidos de orçamento e os
         e-mails enviados para você. Não dá para desfazer.
       </p>
       {state?.message ? <FormAlert>{state.message}</FormAlert> : null}
-      <div>
-        <label htmlFor="excluir-senha" className={fieldLabelClass}>
-          Confirme com sua senha
-        </label>
-        <input
-          id="excluir-senha"
-          name="password"
-          type="password"
-          required
-          autoComplete="current-password"
-          className={`${inputClass} mt-2`}
-        />
-      </div>
+      <Field
+        id="excluir-senha"
+        label="Confirme com sua senha"
+        name="password"
+        type="password"
+        required
+        autoComplete="current-password"
+        error={state?.errors?.password}
+      />
       <div className="flex flex-wrap gap-3">
         <button
           type="submit"

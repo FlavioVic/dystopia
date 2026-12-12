@@ -16,7 +16,8 @@ import { endSession } from "@/lib/session";
 import { PermanentError } from "@/shared/errors";
 import { verifyCredentials } from "@/services/accounts";
 
-export type DeleteAccountState = { message?: string } | undefined;
+/** `errors.password`: senha errada é erro do campo; o resto (limite, conta que não se exclui) é do formulário. */
+export type DeleteAccountState = { message?: string; errors?: { password?: string } } | undefined;
 
 export async function deleteMyAccount(_prev: DeleteAccountState, formData: FormData): Promise<DeleteAccountState> {
   const user = await getCurrentUser();
@@ -27,7 +28,7 @@ export async function deleteMyAccount(_prev: DeleteAccountState, formData: FormD
 
   const password = String(formData.get("password") ?? "");
   const account = password ? await verifyCredentials(db, { email: user.email, password }) : null;
-  if (!account || account.id !== user.id) return { message: "Senha incorreta." };
+  if (!account || account.id !== user.id) return { errors: { password: "Senha incorreta." } };
 
   try {
     await deleteAccount(user.id);

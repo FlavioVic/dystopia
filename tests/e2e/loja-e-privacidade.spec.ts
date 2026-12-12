@@ -63,4 +63,23 @@ test.describe("privacidade da conta", () => {
     expect(JSON.stringify(body).toLowerCase()).not.toContain("passwordhash");
     expect(JSON.stringify(body).toLowerCase()).not.toContain("password_hash");
   });
+
+  test("excluir a conta: senha errada avisa no campo; a certa apaga e encerra a sessão", async ({ page }) => {
+    const customer = await signUp(page);
+    await page.getByRole("button", { name: "Excluir minha conta" }).click();
+    const password = page.getByLabel("Confirme com sua senha");
+    const confirm = page.getByRole("button", { name: "Excluir conta", exact: true });
+
+    await password.fill("senha-errada");
+    await confirm.click();
+    await expect(password).toBeFocused();
+    await expect(password).toHaveAttribute("aria-invalid", "true");
+    await expect(password).toHaveAccessibleDescription("Senha incorreta.");
+
+    await password.fill(customer.password);
+    await confirm.click();
+    await expect(page).toHaveURL(/\/\?conta=excluida$/);
+    await page.goto("/conta");
+    await expect(page).toHaveURL(/\/entrar/);
+  });
 });

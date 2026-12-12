@@ -1,8 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
-import { FormAlert, buttonSecondary, fieldLabelClass, inputClass } from "@/components/Kit";
+import { useActionState, useRef } from "react";
+import {
+  FormAlert,
+  buttonSecondary,
+  fieldA11y,
+  fieldErrorId,
+  fieldHintId,
+  fieldLabelClass,
+  inputClass,
+} from "@/components/Kit";
 import { RecoveryCodes } from "@/components/RecoveryCodes";
+import { useFocusFirstError } from "@/components/useFocusFirstError";
 import {
   newRecoveryCodes,
   replaceAuthenticator,
@@ -28,19 +37,30 @@ export function SignOutOthersForm() {
   );
 }
 
+/*
+ * Os dois formulários do autenticador têm um campo só, e toda recusa da action
+ * é sobre o código enviado (errado, já usado, tentativas demais) e chega como
+ * `message`. O alerta continua no topo e é também o erro do campo: leva o id
+ * de erro dele, e o `fieldA11y` do controle aponta para lá. A linha de baixo
+ * (o que acontece ao confirmar) é a dica do campo.
+ */
+
 /** Códigos novos de recuperação: pede o código do autenticador (não um de recuperação). */
 export function NewRecoveryCodesForm() {
   const [state, formAction, pending] = useActionState<RecoveryCodesState, FormData>(newRecoveryCodes, undefined);
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusFirstError(formRef, state);
   if (state?.recoveryCodes) return <RecoveryCodes codes={state.recoveryCodes} />;
+  const id = "recovery-code-totp";
   return (
-    <form action={formAction} className="flex flex-col gap-3">
-      {state?.message ? <FormAlert>{state.message}</FormAlert> : null}
-      <label htmlFor="recovery-code-totp" className={fieldLabelClass}>
+    <form ref={formRef} action={formAction} className="flex flex-col gap-3">
+      {state?.message ? <FormAlert id={fieldErrorId(id)}>{state.message}</FormAlert> : null}
+      <label htmlFor={id} className={fieldLabelClass}>
         Código do autenticador
       </label>
       <div className="flex flex-wrap gap-3">
         <input
-          id="recovery-code-totp"
+          {...fieldA11y(id, state?.message, true)}
           name="code"
           type="text"
           inputMode="numeric"
@@ -55,7 +75,9 @@ export function NewRecoveryCodesForm() {
           {pending ? "Gerando…" : "Gerar códigos novos"}
         </button>
       </div>
-      <p className="text-xs text-foreground-muted">Os códigos antigos param de valer.</p>
+      <p id={fieldHintId(id)} className="text-xs text-foreground-muted">
+        Os códigos antigos param de valer.
+      </p>
     </form>
   );
 }
@@ -66,15 +88,18 @@ export function ReplaceAuthenticatorForm() {
     replaceAuthenticator,
     undefined,
   );
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusFirstError(formRef, state);
+  const id = "replace-authenticator-code";
   return (
-    <form action={formAction} className="flex flex-col gap-3">
-      {state?.message ? <FormAlert>{state.message}</FormAlert> : null}
-      <label htmlFor="replace-authenticator-code" className={fieldLabelClass}>
+    <form ref={formRef} action={formAction} className="flex flex-col gap-3">
+      {state?.message ? <FormAlert id={fieldErrorId(id)}>{state.message}</FormAlert> : null}
+      <label htmlFor={id} className={fieldLabelClass}>
         Código do app ou de recuperação
       </label>
       <div className="flex flex-wrap gap-3">
         <input
-          id="replace-authenticator-code"
+          {...fieldA11y(id, state?.message, true)}
           name="code"
           type="text"
           autoComplete="one-time-code"
@@ -86,7 +111,7 @@ export function ReplaceAuthenticatorForm() {
           {pending ? "Conferindo…" : "Trocar de aparelho"}
         </button>
       </div>
-      <p className="text-xs text-foreground-muted">
+      <p id={fieldHintId(id)} className="text-xs text-foreground-muted">
         O autenticador atual e os códigos de recuperação deixam de valer; o painel fica fechado até você cadastrar o
         aparelho novo, logo em seguida.
       </p>

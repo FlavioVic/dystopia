@@ -38,10 +38,11 @@ setup("admin: senha + autenticador", async ({ page }) => {
     await expect(page).toHaveURL(/\/conta\/seguranca\?recuperacao=1/);
     await expect(page.getByText("9 restantes")).toBeVisible();
   } else {
-    // Senha certa, código ainda não: não é login.
-    await page.goto("/admin");
-    await expect(page).toHaveURL(/\/entrar$/);
-    await page.goto("/entrar/verificacao");
+    // Senha certa, código ainda não: não é login. O painel manda entrar
+    // levando a página pedida, e o destino atravessa a segunda etapa.
+    await page.goto("/admin/pedidos");
+    await expect(page).toHaveURL(/\/entrar\?volta=%2Fadmin%2Fpedidos$/);
+    await page.goto("/entrar/verificacao?volta=%2Fadmin%2Fpedidos");
 
     const secret = loadAdminSecret();
     const submitCode = async () => {
@@ -51,7 +52,7 @@ setup("admin: senha + autenticador", async ({ page }) => {
     await submitCode();
     // Rodada anterior colada nesta pode ter usado o código desta janela de 30 s.
     if (
-      !(await page.waitForURL(/\/admin$/, { timeout: 5_000 }).then(
+      !(await page.waitForURL(/\/admin\/pedidos$/, { timeout: 5_000 }).then(
         () => true,
         () => false,
       ))
@@ -60,7 +61,7 @@ setup("admin: senha + autenticador", async ({ page }) => {
       await waitNextStep();
       await submitCode();
     }
-    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page).toHaveURL(/\/admin\/pedidos$/);
   }
 
   await page.goto("/admin");
