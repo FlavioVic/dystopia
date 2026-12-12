@@ -451,11 +451,10 @@
   width: max-content;
   animation: marquee 48s linear infinite;
 }
-/* Para com o ponteiro em cima, com o foco dentro (o botão da faixa) e quando
-   a pessoa pausa (WCAG 2.2.2). Com movimento reduzido, nem começa. */
+/* Para com o ponteiro em cima e com o foco na faixa, que entra no Tab e pega o
+   foco no toque (WCAG 2.2.2). Com movimento reduzido, nem começa. */
 .marquee:hover .marquee-track,
-.marquee:focus-within .marquee-track,
-.marquee[data-paused] .marquee-track {
+.marquee:focus-within .marquee-track {
   animation-play-state: paused;
 }
 

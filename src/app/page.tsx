@@ -76,7 +76,7 @@ export default async function Home() {
         </div>
       </section>
 
-      <Marquee items={TICKER} />
+      <Marquee items={TICKER} label="Serviços e ferramentas" />
 
       {/* ---------------------------------------------------------- serviços */}
       <Sector tone="crimson" id="servicos">
