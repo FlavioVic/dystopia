@@ -48,6 +48,7 @@ export default async function CheckoutPage() {
           unitPriceCents: l.unitPriceCents,
           lineTotalCents: l.lineTotalCents,
           imageUrl: l.imageUrl,
+          priceChange: l.priceChange,
         }))}
       />
     </PageTransition>

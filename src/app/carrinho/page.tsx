@@ -70,6 +70,14 @@ export default async function CartPage() {
               </div>
             </dl>
 
+            {cart.priceChanges > 0 ? (
+              <p role="status" className="mt-6 border border-border px-4 py-3 text-sm">
+                {cart.priceChanges === 1
+                  ? "Um item mudou de preço desde que entrou no carrinho."
+                  : `${cart.priceChanges} itens mudaram de preço desde que entraram no carrinho.`}{" "}
+                O total já está no preço de agora, que é o cobrado.
+              </p>
+            ) : null}
             {cart.hasUnavailable ? (
               <p role="status" className="mt-6 border border-border px-4 py-3 text-sm">
                 Um item saiu de venda. Tire do carrinho para prosseguir.
