@@ -250,8 +250,11 @@ describe("fronteiras da arquitetura", () => {
   });
 
   it("o orquestrador não conhece a definição concreta (só o registry)", () => {
-    for (const specifier of importsOf("src/saga/orchestrator.ts")) {
-      assert.ok(!specifier.includes("definitions/"), `orchestrator importa ${specifier} — deve passar pelo registry`);
+    const core = ["orchestrator", "compensation", "replies", "store", "step-rules"];
+    for (const name of core) {
+      for (const specifier of importsOf(`src/saga/${name}.ts`)) {
+        assert.ok(!specifier.includes("definitions/"), `${name}.ts importa ${specifier} — deve passar pelo registry`);
+      }
     }
   });
 });

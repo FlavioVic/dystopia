@@ -18,7 +18,7 @@ import { relayAll, relayOutbox } from "@/queue/relay";
 import { PAYMENT_REPLY_TIMEOUT_MS } from "@/saga/definitions/checkout";
 import { SAGA_QUEUE } from "@/saga/messaging";
 import { getSagaMetrics } from "@/saga/metrics";
-import { getSagaWithSteps } from "@/saga/orchestrator";
+import { getSagaWithSteps } from "@/saga/store";
 import { reconcile } from "@/saga/reconcile";
 import { runSagaInline } from "@/saga/runner";
 import { PAYMENT_AUTHORIZE, PAYMENT_STATUS, PAYMENTS_QUEUE } from "@/services/payments/contract";
