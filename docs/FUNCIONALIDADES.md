@@ -156,7 +156,7 @@ resposta (meio, status, provedor e id da transação).
 Decisões de design:
 
 - **Preços em centavos** (`integer`) em vez de float, para evitar erro de arredondamento.
-- **Snapshots de preço** em `cart_items` e `order_items` — o preço do produto pode mudar depois da compra, então guardamos o valor no momento da operação.
+- **Snapshots de preço** em `cart_items` e `order_items` — o preço do produto pode mudar depois da compra, então guardamos o valor no momento da operação. No carrinho, o snapshot é só referência: o checkout cobra o preço de agora, e quando os dois diferem o carrinho e o resumo do checkout avisam ("baixou/subiu desde que entrou no carrinho: era R$ X"). Adicionar o item de novo, na página do produto, renova a referência.
 - **Ficha técnica em lista** (`products.specs` é `jsonb` com `[{ label, value }]`) — a ordem de exibição importa e cada categoria tem rótulos próprios (VRAM, soquete, TDP…).
 - **Variantes flexíveis** (`product_variants.attributes` é `jsonb`) — um produto pode ter tamanho, cor, ou nenhuma variação, sem precisar de colunas fixas para cada atributo possível.
 - **Categorias hierárquicas** (`categories.parent_id` auto-referenciado) — dá para ter subcategorias no futuro sem migrar o schema de novo.

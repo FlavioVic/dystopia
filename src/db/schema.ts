@@ -338,7 +338,7 @@ export const cartItems = pgTable(
       onDelete: "cascade",
     }),
     quantity: integer("quantity").notNull().default(1),
-    unitPriceCents: integer("unit_price_cents").notNull(), // preço ao entrar no carrinho (referência; o checkout cobra o atual)
+    unitPriceCents: integer("unit_price_cents").notNull(), // preço ao entrar no carrinho: o checkout cobra o atual, e a diferença vira o aviso "baixou/subiu"
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
