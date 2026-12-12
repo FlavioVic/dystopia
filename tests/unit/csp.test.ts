@@ -34,7 +34,8 @@ describe("CSP", () => {
   it("libera só o necessário para o Stripe Elements", () => {
     const csp = buildCsp("n");
     assert.deepEqual(directive(csp, "frame-src"), ["https://js.stripe.com", "https://hooks.stripe.com"]);
-    assert.ok(directive(csp, "connect-src").includes("https://api.stripe.com"));
+    // Origem inteira na lista (um Set, não busca de texto dentro da URL).
+    assert.ok(new Set(directive(csp, "connect-src")).has("https://api.stripe.com"));
   });
 
   it("o proxy (que põe a CSP com nonce) pega toda página, inclusive /portfolio, e pula os arquivos de public/", () => {
