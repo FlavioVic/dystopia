@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { createLogger } from "@/lib/logger";
 import * as schema from "./schema";
 
 /**
@@ -27,6 +28,19 @@ const pool = new Pool({
   // segurar o request ou o dreno da fila até o timeout do TCP (minutos). Dá
   // folga para o Neon acordar do scale-to-zero.
   connectionTimeoutMillis: 10_000,
+});
+
+const logger = createLogger("payments:db");
+
+// Conexão OCIOSA do pool derrubada pelo servidor (o Neon fecha as conexões ao
+// suspender a computação ociosa; um restart ou failover também): o `pg` avisa
+// pelo evento `error` do pool e já descarta o cliente, e a próxima consulta
+// abre outro. Sem ouvinte, esse evento derruba o processo inteiro (o processo de
+// pagamentos) por causa de uma conexão que ninguém estava usando.
+pool.on("error", (error) => {
+  logger.warn("conexão ociosa com o banco caiu; o pool abre outra na próxima consulta", {
+    error: error.message,
+  });
 });
 
 export const paymentsDb = drizzle(pool, { schema });

@@ -256,6 +256,9 @@ Um plano que nunca rodou é palpite. O que já é exercitado sempre:
   `tests/integration/sessions.test.ts`, `mfa.test.ts`, `db-app-role.test.ts`;
 - **fila perdida não perde pedido**: `tests/integration/reconcile.test.ts`
   e os testes de DLQ em `queue.test.ts`;
+- **banco que derruba conexão ociosa não derruba o processo** (o Neon faz
+  isso ao suspender a computação; restart e failover também):
+  `tests/integration/db-pool.test.ts`, nos dois pools;
 - **worker morto no meio não duplica nem perde nada**:
   `tests/integration/chaos-worker.test.ts` (SIGKILL no processo de verdade,
   avanços duplicados, dois workers ao mesmo tempo).
