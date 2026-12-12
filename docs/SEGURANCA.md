@@ -118,9 +118,9 @@ Ficaram de fora de propósito, com o porquê:
 - **O teto do assistente pode ser esgotado de propósito.** Com 5 IPs (40
   mensagens por dia cada) alguém desliga o assistente para todos até a janela
   de 24 h virar. É a troca: a conta do provedor tem teto, e a disponibilidade
-  do assistente paga por isso. O alerta crítico avisa, e quem opera decide se
-  sobe o teto (visita de verdade) ou espera (abuso). O resto da loja não
-  depende dele.
+  do assistente paga por isso. O painel avisa a 80% e o alerta crítico, no
+  teto; quem opera decide se sobe o teto (visita de verdade) ou espera
+  (abuso). O resto da loja não depende dele.
 - **Código de recuperação conta por IP.** Num IP compartilhado com quem
   ataca (CGNAT), o dono divide esse contador (10 a cada 15 min). É a mesma
   troca do limite por IP do login.
@@ -307,8 +307,9 @@ códigos por tentativa: cada chute acerta com chance de 3 em 1 milhão.
   resposta, em vez de mensagens. Seria mais exato, mas cada provedor devolve o
   uso de um jeito, e o pior caso por mensagem já é limitado (5 chamadas, 1.200
   tokens de saída cada, histórico com teto).
-- **Aviso a 80% do teto**, antes do crítico. Hoje o painel só acusa quando o
-  teto acaba.
+- ~~**Aviso a 80% do teto**, antes do crítico.~~ Feito: aviso no painel (sem
+  e-mail) a partir de 80%, com o que resta e quando o teto vira. Antes, o painel
+  só acusava quando o teto acabava.
 - **Troca de senha logado** (hoje só pelo link). Se vier, usa o mesmo caso de
   uso: derruba as sessões e esquece os aparelhos.
 
