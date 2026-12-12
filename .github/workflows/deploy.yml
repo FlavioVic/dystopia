@@ -67,15 +67,17 @@ jobs:
             exit 1
           fi
 
+      # Sem `ref`: em `workflow_run`, o checkout traz o último commit da `main`
+      # deste repositório, nunca um commit escolhido pelo evento. O passo
+      # seguinte confere que é o mesmo que a CI testou; se não for, a `main`
+      # andou, e este sai sem fazer nada.
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.SHA }}
 
       - name: O commit testado ainda é o último da main?
         id: main
         run: |
           ultimo=$(git ls-remote origin refs/heads/main | cut -f1)
-          if [ "$ultimo" = "$SHA" ]; then
+          if [ "$(git rev-parse HEAD)" = "$SHA" ] && [ "$ultimo" = "$SHA" ]; then
             echo "atual=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::A main já está em ${ultimo:0:7}: este commit (${SHA:0:7}) vai para a produção junto com aquele, depois da CI dele."
