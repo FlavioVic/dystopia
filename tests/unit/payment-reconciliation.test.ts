@@ -7,7 +7,7 @@ import {
   type LedgerCharge,
   type OrderSnapshot,
   type SagaSnapshot,
-} from "@/lib/payment-reconciliation";
+} from "@/lib/domain/payment-reconciliation";
 
 /**
  * A regra da conciliação, sem banco: o extrato de pagamentos (cobranças

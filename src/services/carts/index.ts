@@ -13,7 +13,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Executor } from "@/db";
 import { cartItems, carts, products, productVariants } from "@/db/schema";
-import { MAX_PER_ITEM, unitPriceCents as priceOf } from "@/lib/catalog-rules";
+import { MAX_PER_ITEM, unitPriceCents as priceOf } from "@/lib/domain/catalog-rules";
 import { PermanentError } from "@/shared/errors";
 
 export { MAX_PER_ITEM };

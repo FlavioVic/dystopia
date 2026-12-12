@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useTransition } from "react";
 import type { CartLine } from "@/lib/data/cart";
 import { removeCartItem, updateCartItemQuantity } from "@/lib/actions/cart";
-import { MAX_PER_ITEM } from "@/lib/catalog-rules";
+import { MAX_PER_ITEM } from "@/lib/domain/catalog-rules";
 import { formatPriceCents } from "@/lib/format";
 
 export function CartItemRow({ line }: { line: CartLine }) {

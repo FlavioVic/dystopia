@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isPastLastPage, pageCount, parsePage } from "@/lib/pagination";
+import { isPastLastPage, pageCount, parsePage } from "@/lib/domain/pagination";
 
 describe("paginação", () => {
   it("lê a página da URL e calcula o deslocamento", () => {

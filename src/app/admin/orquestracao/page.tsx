@@ -13,7 +13,7 @@ import {
   getSagasOverview,
 } from "@/lib/data/orchestration";
 import { formatDuration, HEALTH_WINDOWS, parseHealthWindow, type HealthWindow } from "@/lib/observability";
-import { DISCREPANCY_REASON_LABELS } from "@/lib/payment-reconciliation";
+import { DISCREPANCY_REASON_LABELS } from "@/lib/domain/payment-reconciliation";
 import { formatPriceCents } from "@/lib/format";
 import { CHECKOUT_SAGA_TYPE } from "@/saga/definitions/checkout";
 import { sagaStatusClass, sagaStepLabel, SAGA_STATUS_LABELS } from "@/lib/saga-ui";

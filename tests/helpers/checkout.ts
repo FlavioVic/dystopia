@@ -11,7 +11,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { cartItems, coupons, sagas } from "@/db/schema";
-import { shippingFor } from "@/lib/shipping";
+import { shippingFor } from "@/lib/domain/shipping";
 import { CHECKOUT_SAGA_TYPE, type CheckoutSagaPayload } from "@/saga/definitions/checkout";
 import { startSaga } from "@/saga/runner";
 import { createAddress } from "@/services/addresses";

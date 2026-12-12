@@ -8,7 +8,7 @@ import { after, before, describe, it } from "node:test";
 import { db } from "@/db";
 import { categories, products } from "@/db/schema";
 import { searchProducts } from "@/lib/data/products";
-import { parsePage } from "@/lib/pagination";
+import { parsePage } from "@/lib/domain/pagination";
 import { closeDatabase, resetDatabase } from "../helpers/db";
 
 before(async () => {

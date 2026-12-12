@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { errorDigest } from "@/lib/error-digest";
 import { discountPercent, formatPriceCents, installmentText, isFreeShipping, publicName } from "@/lib/format";
-import { toCents, toCentsOrDefault } from "@/lib/money";
-import { FREE_SHIPPING_MIN_CENTS } from "@/lib/shipping";
+import { toCents, toCentsOrDefault } from "@/lib/domain/money";
+import { FREE_SHIPPING_MIN_CENTS } from "@/lib/domain/shipping";
 
 describe("dinheiro digitado → centavos", () => {
   it("vírgula ou ponto, arredondando o centavo", () => {

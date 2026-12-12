@@ -236,7 +236,7 @@ loja ◀── reconciliation.ledger { entries, next } ── (fila saga, uma p�
   parcial) e pede a primeira página; cada resposta grava a página na foto
   (`payment_ledger_entries`) e pede a próxima. Na última, compara com os
   pedidos e as sagas em SQL de conjunto, grava as divergências na conciliação
-  e apaga a foto. A regra é pura (`lib/payment-reconciliation.ts`).
+  e apaga a foto. A regra é pura (`lib/domain/payment-reconciliation.ts`).
 - **Barata**: no máximo uma por hora (quem chamar antes ouve "recente"),
   páginas de 500, janela de 90 dias. Roda no worker de pé (olha a cada 5 min),
   no cron da fila e ao abrir `/admin/orquestracao` (worker embutido).

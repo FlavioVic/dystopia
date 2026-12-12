@@ -676,7 +676,7 @@ export const paymentReconciliations = pgTable(
     pages: integer("pages").notNull().default(0),
     chargesChecked: integer("charges_checked").notNull().default(0),
     ordersChecked: integer("orders_checked").notNull().default(0),
-    /** Divergências (`Discrepancy[]`, ver lib/payment-reconciliation). */
+    /** Divergências (`Discrepancy[]`, ver lib/domain/payment-reconciliation). */
     findings: jsonb("findings").notNull().default([]),
     error: text("error"),
     /** Hora da foto: o que mudou depois dela fica para a próxima. */
