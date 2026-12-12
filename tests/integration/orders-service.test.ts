@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { after, beforeEach, describe, it } from "node:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orderItems, orders } from "@/db/schema";
 import { PermanentError } from "@/shared/errors";
@@ -159,6 +159,61 @@ describe("transições de status", () => {
     await assert.rejects(
       () => transitionOrder(db, "00000000-0000-0000-0000-000000000000", "paid"),
       (error: unknown) => error instanceof PermanentError && error.code === "order_not_found",
+    );
+  });
+});
+
+describe("transições concorrentes", () => {
+  /** Espera até haver uma sessão do banco travada esperando lock de linha. */
+  async function untilSomeoneWaitsForALock() {
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline) {
+      const result = await db.execute(
+        sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+      if (Number((result.rows[0] as { n: number }).n) > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error("ninguém ficou esperando o lock");
+  }
+
+  it("quem grava por último não sobrescreve o status que a outra transação gravou (UPDATE condicional)", async () => {
+    const fixture = await seedCheckoutFixture();
+    const { orderId } = await novoPedido(fixture);
+
+    // A: cancela e segura a transação aberta (o lock da linha) até o teste soltar.
+    let commitA!: () => void;
+    const holdA = new Promise<void>((resolve) => (commitA = resolve));
+    let cancelled!: () => void;
+    const cancelledInA = new Promise<void>((resolve) => (cancelled = resolve));
+    const a = db.transaction(async (tx) => {
+      await transitionOrder(tx, orderId, "cancelled");
+      cancelled();
+      await holdA;
+    });
+    await cancelledInA;
+
+    // B: leu "pendente" (A ainda não commitou), decidiu "pendente → pago" e
+    // ficou esperando a linha. Quando A commita, B não pode gravar por cima.
+    const b = db
+      .transaction((tx) => transitionOrder(tx, orderId, "paid"))
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    await untilSomeoneWaitsForALock();
+    commitA();
+    await a;
+
+    const error = await b;
+    assert.ok(error instanceof PermanentError, "B recusa: o pedido já não está pendente");
+    assert.equal(error.code, "invalid_order_transition");
+    const order = await db.query.orders.findFirst({ where: eq(orders.id, orderId) });
+    assert.equal(order?.status, "cancelled", "o cancelamento de A ficou");
+    assert.deepEqual(
+      (await listOrderEvents(db, orderId)).map((event) => event.type),
+      ["placed", "cancelled"],
+      "e o histórico não ganhou um `paid` fantasma",
     );
   });
 });

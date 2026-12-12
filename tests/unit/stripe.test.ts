@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { PermanentError, RetryableError, AppError } from "@/shared/errors";
 import { charge, reverse, type GatewayDeps } from "@/services/payments/gateway";
-import { stripeCharge, stripeConfigFromEnv, stripeRefund, type FetchLike } from "@/services/payments/stripe";
+import {
+  stripeCharge,
+  stripeConfigFromEnv,
+  stripeRefund,
+  stripeRetrieve,
+  type FetchLike,
+} from "@/services/payments/stripe";
 
 const config = { secretKey: "sk_test_123" };
 
@@ -104,6 +110,70 @@ describe("cobrança no Stripe", () => {
         code: "gateway_unavailable",
       });
     }
+  });
+
+  it("PaymentIntent `processing` não é recusa: devolve a transação para consultar depois", async () => {
+    const fetch = fakeFetch({ status: 200, body: { id: "pi_lento", status: "processing" } });
+    assert.deepEqual(await stripeCharge(config, input, fetch), { status: "processing", transactionId: "pi_lento" });
+  });
+
+  it("409 `idempotency_key_in_use` é outra tentativa em andamento: tenta de novo, não recusa", async () => {
+    const fetch = fakeFetch({
+      status: 409,
+      body: { error: { type: "invalid_request_error", code: "idempotency_key_in_use" } },
+    });
+    await rejectsWith(stripeCharge(config, input, fetch), { type: RetryableError, code: "payment_in_progress" });
+  });
+
+  it("só marca `notCharged` o erro em que é certo que o Stripe não cobrou", async () => {
+    const notCharged = async (response: { status: number; body: unknown } | Error) => {
+      try {
+        await stripeCharge(config, input, fakeFetch(response));
+      } catch (error) {
+        return (error as AppError).details?.notCharged === true;
+      }
+      throw new Error("esperava erro");
+    };
+    const refused = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
+    const timeout = new DOMException("The operation was aborted due to timeout", "TimeoutError");
+
+    assert.equal(await notCharged(refused), true, "conexão recusada: a requisição nem saiu");
+    assert.equal(await notCharged({ status: 429, body: { error: { type: "rate_limit_error" } } }), true);
+    assert.equal(
+      await notCharged({ status: 402, body: { error: { type: "card_error", code: "processing_error" } } }),
+      true,
+    );
+    assert.equal(await notCharged(timeout), false, "timeout: a requisição pode ter chegado");
+    assert.equal(
+      await notCharged({ status: 500, body: { error: { type: "api_error" } } }),
+      false,
+      "5xx: pode ter processado",
+    );
+  });
+
+  it("consulta o PaymentIntent por GET, sem chave de idempotência nem corpo (só lê)", async () => {
+    const fetch = fakeFetch(
+      { status: 200, body: { id: "pi_lento", status: "succeeded" } },
+      { status: 200, body: { id: "pi_lento", status: "processing" } },
+      { status: 200, body: { id: "pi_lento", status: "requires_payment_method" } },
+    );
+    const paid = await stripeRetrieve(config, "pi_lento", fetch);
+    assert.equal(paid.status, "succeeded");
+    assert.equal(fetch.calls[0]?.url, "https://api.stripe.com/v1/payment_intents/pi_lento");
+    assert.equal(fetch.calls[0]?.init.method, "GET");
+    assert.equal(header(fetch.calls[0]!, "Idempotency-Key"), undefined);
+    assert.equal(fetch.calls[0]?.init.body, undefined);
+
+    assert.deepEqual(await stripeRetrieve(config, "pi_lento", fetch), {
+      status: "processing",
+      transactionId: "pi_lento",
+    });
+    await rejectsWith(stripeRetrieve(config, "pi_lento", fetch), { type: PermanentError, code: "payment_declined" });
+  });
+
+  it("mesma chave com parâmetros diferentes segue erro permanente", async () => {
+    const fetch = fakeFetch({ status: 400, body: { error: { type: "idempotency_error" } } });
+    await rejectsWith(stripeCharge(config, input, fetch), { type: PermanentError, code: "idempotency_conflict" });
   });
 
   it("chave inválida não é retry: é configuração errada", async () => {

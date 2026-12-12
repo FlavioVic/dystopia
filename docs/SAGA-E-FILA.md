@@ -111,26 +111,40 @@ saga ◀──── saga.reply ──────── fila saga ◀─relay�
 - **Endereço de resposta** (`queue/reply.ts`): o comando leva um `replyTo` e
   pagamentos responde nele sem saber que existe uma saga.
 - **Outbox dos dois lados**: a saga grava o passo como `waiting` junto com o
-  comando; pagamentos grava a cobrança junto com a resposta.
+  comando; pagamentos grava o resultado da cobrança junto com a resposta.
+- **Cobrança registrada antes do provedor**: pagamentos grava a cobrança como
+  `pending` (commit próprio) e a segura por um prazo antes de chamar o
+  gateway. Outra cópia do mesmo comando (duplicata do relay, reenvio, DLQ
+  reprocessada) que chegue nesse meio-tempo não chama o gateway: volta pela
+  fila de espera e, quando a primeira decide, responde o mesmo resultado.
 - **Resposta aplicada uma vez**: entrega é "pelo menos uma vez", então
   `applyStepReply` só mexe em passo `waiting`; resposta repetida é no-op. Se a
   resposta chega com a saga ocupada por outro executor, ela volta pela fila de
   espera em vez de se perder.
 - **Retry é de quem executa**: falha transitória volta pela fila de espera da
-  `payments` com backoff; na última tentativa, pagamentos **responde com
-  falha** — a saga compensa em vez de esperar para sempre.
+  `payments` com backoff. Esgotadas as tentativas, pagamentos **só responde
+  com falha se é certo que nada foi cobrado** (nenhuma tentativa chegou ao
+  provedor: conexão recusada, 429, gateway simulado fora) — a saga compensa
+  em vez de esperar para sempre. Se alguma tentativa ficou sem resultado
+  (timeout, 5xx, outra cópia cobrando, PaymentIntent processando), a
+  cobrança fica `pending`, o comando vai para a DLQ sem resposta e quem
+  decide é a consulta de status: desfazer ali poderia deixar um cliente
+  cobrado sem pedido (invariante 6b).
 - **Estorno também é comando** (só na v1, em que a cobrança era
   compensável): a compensação espera a resposta do estorno antes de desfazer o
   passo anterior. Na v2 a cobrança é o pivô e a saga nunca a desfaz.
 - **Prazo e consulta de status**: o comando nasce com prazo (2 min no
   pagamento, em `saga_steps.deadline_at`). Vencido, a reconciliação manda
-  `payments.status` — uma consulta que só lê — e a resposta decide:
+  `payments.status` — uma consulta que nunca cobra; se a cobrança ficou
+  processando no Stripe, ela pergunta a ele pelo PaymentIntent (GET) e
+  registra o que ele decidiu — e a resposta decide:
 
   | Pagamentos diz | A saga faz |
   |---|---|
   | `paid` | conclui o passo com a cobrança que já existe (a resposta tinha se perdido) |
   | `not_found` | reenvia a cobrança, com a mesma chave (o comando tinha se perdido — DLQ, fila apagada) |
-  | `pending` | espera mais um prazo |
+  | `interrupted` | reenvia a cobrança, com a mesma chave (começou e ninguém está cobrando: tentativas esgotadas sem resultado, processo morto no meio) |
+  | `pending` | espera mais um prazo (uma tentativa está no provedor agora, ou ele ainda processa) |
 
   Cada consulta sem resposta dobra o prazo (até 30 min). Depois de 3, o painel
   mostra o alerta crítico "saga esperando outro serviço além do prazo". A saga
@@ -171,7 +185,10 @@ saga ── payments.authorize { pm_… } ──▶ processo de pagamentos ─�
 - **Sem SDK**: duas chamadas REST (`payment_intents` com `confirm`, `refunds`)
   via `fetch` (`services/payments/stripe.ts`).
 - **Idempotência ponta a ponta**: a chave do pedido vai no header
-  `Idempotency-Key`; retry nunca cobra duas vezes.
+  `Idempotency-Key`; retry nunca cobra duas vezes. O 409
+  `idempotency_key_in_use` (outra tentativa com a mesma chave ainda no
+  Stripe) e o PaymentIntent `processing` não são recusa: a cobrança fica
+  `pending` e a tentativa volta pela fila de espera.
 - **Erro do Stripe → taxonomia de erro**: cartão recusado compensa na hora;
   429, 5xx, erro de rede e `processing_error` voltam pela fila de espera;
   chave inválida é erro de configuração.
@@ -246,7 +263,7 @@ quando o broker confirmou.
 | Tentativas esgotadas | DLQ, com o último erro no cabeçalho |
 | Mensagem ilegível ou tipo sem handler | DLQ |
 | Handler pede adiamento que não é falha (saga em backoff ou ocupada) | Fila de espera, **sem** gastar tentativa |
-| Consumidor morre antes do `ack` | O broker reentrega |
+| Consumidor morre antes do `ack` | O broker reentrega; a reentrega conta como tentativa (mensagem que derruba o consumidor acaba na DLQ) |
 | Broker fora na publicação | Fica na outbox; o relay tenta de novo com backoff |
 | Broker cai no meio do encaminhamento | `nack` com requeue; o worker reconecta com backoff |
 
@@ -262,7 +279,8 @@ que cobre o atraso pedido (arredonda para cima: nunca sai antes da hora).
 | Publicação na outbox → broker | ilimitadas, backoff até 1 min | `queue/relay.ts` |
 | Passo compensável da saga | 3 por passo, depois compensa | `saga/orchestrator.ts` |
 | Passo retentável (depois do pivô) | 8 por passo, depois `halted` (retomar no painel) | `saga/orchestrator.ts` |
-| Comando de pagamento | 3; na última, responde com falha | `services/payments/consumer.ts` |
+| Compensação de um passo | 3 por passo, contadas (antes de executar) à parte das de aplicar (`saga_steps.compensation_attempts`); depois `failed` | `saga/orchestrator.ts › compensate` |
+| Comando de pagamento | 3; na última, responde com falha só se é certo que nada foi cobrado — senão DLQ e a consulta de status decide | `services/payments/consumer.ts` |
 | Resposta de passo remoto que não chega | consulta de status a cada prazo vencido (2, 4, 8… até 30 min) | `saga/orchestrator.ts › checkOverdueRemoteSteps` |
 | Entrega de e-mail | 5; depois DLQ e `failed` | `services/notifications/delivery.ts` |
 | Mensagem de saga (banco fora, bug) | 5; depois DLQ — a reconciliação recria o avanço | `saga/runner.ts` + `saga/reconcile.ts` |

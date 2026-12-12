@@ -7,8 +7,18 @@ import { isOrderStatus, nextStatuses, ORDER_STATUS_LABELS, type OrderStatus } fr
 /**
  * Troca de status do pedido. O select só oferece transições válidas (a
  * máquina de estados está em `@/lib/order-status` e é revalidada no servidor).
+ * Com a saga do pedido ainda decidindo, não há o que escolher: `lockedReason`
+ * (a mesma regra que o servidor aplica) explica por quê.
  */
-export function OrderStatusForm({ orderId, current }: { orderId: string; current: string }) {
+export function OrderStatusForm({
+  orderId,
+  current,
+  lockedReason = null,
+}: {
+  orderId: string;
+  current: string;
+  lockedReason?: string | null;
+}) {
   const [status, setStatus] = useState(current);
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -19,6 +29,14 @@ export function OrderStatusForm({ orderId, current }: { orderId: string; current
 
   if (!currentStatus) {
     return <p className="text-sm text-foreground-muted">Status desconhecido: {current}</p>;
+  }
+
+  if (lockedReason) {
+    return (
+      <p className="text-sm text-foreground-muted">
+        <span className="font-medium text-foreground">{ORDER_STATUS_LABELS[currentStatus]}</span> — {lockedReason}
+      </p>
+    );
   }
 
   if (options.length === 1) {
@@ -51,7 +69,7 @@ export function OrderStatusForm({ orderId, current }: { orderId: string; current
         disabled={!dirty || pending}
         onClick={() =>
           startTransition(async () => {
-            const result = await updateOrderStatus(orderId, status);
+            const result = await updateOrderStatus(orderId, status, current);
             setMsg(result.ok ? { ok: true, text: "Status atualizado." } : { ok: false, text: result.error ?? "Erro." });
           })
         }

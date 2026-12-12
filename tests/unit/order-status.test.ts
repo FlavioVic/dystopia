@@ -6,6 +6,7 @@ import {
   canTransition,
   isOrderStatus,
   isTerminalStatus,
+  manualStatusLock,
   nextStatuses,
   ORDER_STATUSES,
   ORDER_STATUS_LABELS,
@@ -71,6 +72,20 @@ describe("máquina de estados", () => {
     }
     for (const status of ["paid", "processing", "shipped", "delivered"]) {
       assert.equal(revenue.has(status), true, `${status} é receita`);
+    }
+  });
+
+  it("o painel não muda o status enquanto a saga do pedido ainda pode mexer nele", () => {
+    for (const saga of ["running", "compensating"]) {
+      assert.match(manualStatusLock("pending", saga) ?? "", /andamento/, `saga ${saga}`);
+      assert.match(manualStatusLock("paid", saga) ?? "", /andamento/, `saga ${saga} com pedido pago`);
+    }
+    for (const saga of ["halted", "failed"]) {
+      assert.match(manualStatusLock("pending", saga) ?? "", /Retome/, `saga ${saga} com pedido pendente`);
+      assert.equal(manualStatusLock("paid", saga), null, "pedido já confirmado: a saga não mexe mais no status");
+    }
+    for (const saga of ["completed", "compensated", null]) {
+      assert.equal(manualStatusLock("pending", saga), null, `saga ${saga}`);
     }
   });
 

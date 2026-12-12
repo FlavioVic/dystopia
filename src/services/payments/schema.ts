@@ -11,7 +11,7 @@
  * alias do tsconfig.
  */
 
-import { index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { PAYMENT_METHODS } from "./contract";
 
 // Caixa de saída do próprio banco: a resposta de uma cobrança commita junto
@@ -36,6 +36,20 @@ export const payments = pgTable(
     // Chave de idempotência enviada ao provedor: reprocessar o comando de
     // cobrança não cria uma segunda cobrança (unique index abaixo).
     idempotencyKey: text("idempotency_key"),
+    // A cobrança nasce `pending` ANTES de o provedor ser chamado (commit
+    // próprio). Enquanto `claimed_until` não passou, uma tentativa está
+    // falando com o provedor: outra cópia do comando que chegue nesse
+    // meio-tempo não chama de novo — tenta mais tarde.
+    claimedUntil: timestamp("claimed_until", { withTimezone: true }),
+    // Alguma tentativa terminou sem saber se o provedor cobrou (timeout, 5xx,
+    // 409 de chave em uso, processo que morreu no meio, PaymentIntent
+    // processando). Daí em diante, esgotar as tentativas NÃO vira recusa: só
+    // quem sabe o resultado (o provedor, pela consulta) decide.
+    outcomeUnknown: boolean("outcome_unknown").notNull().default(false),
+    // Recusa definitiva (`failed`): o código e a mensagem que a resposta
+    // levou, para um comando repetido e a consulta de status responderem igual.
+    failureCode: text("failure_code"),
+    failureMessage: text("failure_message"),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

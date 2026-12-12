@@ -9,6 +9,8 @@
  * fila devolve o comando pela fila de espera com backoff, contando a
  * tentativa. Na ÚLTIMA tentativa não relança: responde com falha — quem pediu
  * não pode ficar esperando para sempre por um comando que morreu na DLQ.
+ * A cobrança é a exceção (`handleAuthorize`): ela só responde falha quando é
+ * certo que nada foi cobrado; senão a consulta de status decide.
  * Reentrega do mesmo comando é segura: `idempotency_key` no banco e no Stripe.
  */
 
@@ -31,24 +33,88 @@ import {
   TEST_PAYMENT_TOKENS,
 } from "./contract";
 import { paymentsDb, type PaymentsTransaction } from "./db";
-import { cardProvider } from "./gateway";
-import { authorizePayment, getPaymentStatus, refundPayment } from "./index";
+import { cardProvider, type GatewayDeps } from "./gateway";
+import { authorizePayment, checkPaymentStatus, refundPayment, type AuthorizeOutcome } from "./index";
 
 export { cardProvider };
 
-/** Handlers que o processo de pagamentos registra no worker. */
-export const paymentHandlers: Record<string, MessageHandler> = {
-  [PAYMENT_AUTHORIZE]: (message) =>
-    handle(message, parseAuthorize, (tx, command): Promise<AuthorizeReply> =>
-      authorizePayment(tx, { ...command, attempt: message.attempt }),
-    ),
-  [PAYMENT_REFUND]: (message) =>
-    handle(message, parseRefund, async (tx, command): Promise<RefundReply> => refundPayment(tx, command)),
-  [PAYMENT_STATUS]: (message) =>
-    handle(message, parseStatus, async (tx, command): Promise<StatusReply> =>
-      getPaymentStatus(tx, command.idempotencyKey),
-    ),
-};
+/**
+ * Handlers que o processo de pagamentos registra no worker. `deps` troca o
+ * provedor (os testes injetam um Stripe falso); sem ele, vale o ambiente.
+ */
+export function createPaymentHandlers(deps?: GatewayDeps): Record<string, MessageHandler> {
+  return {
+    [PAYMENT_AUTHORIZE]: (message) => handleAuthorize(message, deps),
+    [PAYMENT_REFUND]: (message) =>
+      handle(message, parseRefund, async (tx, command): Promise<RefundReply> => refundPayment(tx, command)),
+    [PAYMENT_STATUS]: (message) => handleStatus(message, deps),
+  };
+}
+
+export const paymentHandlers = createPaymentHandlers();
+
+/**
+ * Cobrança. Não cabe no `handle` genérico (uma transação só): ela é
+ * registrada `pending` num commit próprio ANTES do provedor, o provedor é
+ * chamado fora de transação e o resultado commita junto com a resposta — tudo
+ * em `authorizePayment`, que também decide quando é recusa. O erro que chega
+ * aqui é "resultado ainda desconhecido" (outra tentativa cobrando agora,
+ * provedor processando ou sem responder, banco fora no meio): volta para a
+ * fila e, esgotado, vai para a DLQ — sem resposta. Quem pediu pergunta o
+ * status quando o prazo vencer. Nunca vira resposta de falha: para quem
+ * pediu, falha é desfazer o pedido de um cliente que pode ter sido cobrado.
+ */
+async function handleAuthorize(message: QueueMessage, deps: GatewayDeps | undefined): Promise<void> {
+  const replyTo = readReplyTo(message.payload);
+  if (!replyTo) throw new PermanentError("invalid_command", `comando ${message.type} sem replyTo`);
+
+  let command: AuthorizeCommand;
+  try {
+    command = parseAuthorize(message.payload);
+  } catch (error) {
+    // Comando torto não chega ao provedor: recusar é seguro.
+    await replyFailure(replyTo, message, error);
+    return;
+  }
+
+  await authorizePayment(
+    paymentsDb,
+    { ...command, attempt: message.attempt },
+    {
+      deps,
+      finalAttempt: message.attempt >= message.maxAttempts,
+      respond: (tx, outcome) => sendReply(tx, replyTo, toReplyResult(outcome, message.attempt)),
+    },
+  );
+}
+
+/**
+ * Consulta de status. Fora do `handle` genérico porque pode perguntar ao
+ * provedor (HTTP), e isso não fica dentro de transação aberta; o que ela
+ * registrar commita junto com a resposta (ver `checkPaymentStatus`).
+ */
+async function handleStatus(message: QueueMessage, deps: GatewayDeps | undefined): Promise<void> {
+  const replyTo = readReplyTo(message.payload);
+  if (!replyTo) throw new PermanentError("invalid_command", `comando ${message.type} sem replyTo`);
+  try {
+    const command = parseStatus(message.payload);
+    await checkPaymentStatus(paymentsDb, command.idempotencyKey, {
+      deps,
+      respond: (tx, reply: StatusReply) =>
+        sendReply(tx, replyTo, { ok: true, output: reply, attempts: message.attempt }),
+    });
+  } catch (error) {
+    if (isRetryable(error) && message.attempt < message.maxAttempts) throw error;
+    // Consulta que falhou não decide nada: quem perguntou mantém o prazo e pergunta de novo.
+    await replyFailure(replyTo, message, error);
+  }
+}
+
+function toReplyResult(outcome: AuthorizeOutcome, attempts: number) {
+  return outcome.ok
+    ? { ok: true as const, output: outcome.reply satisfies AuthorizeReply, attempts }
+    : { ok: false as const, code: outcome.code, message: outcome.message, attempts };
+}
 
 async function handle<TCommand, TReply extends Record<string, unknown>>(
   message: QueueMessage,

@@ -13,8 +13,8 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Executor } from "@/db";
 import { addresses, orderEvents, orderItems, orders } from "@/db/schema";
-import { canTransition, type OrderStatus } from "@/lib/order-status";
-import { PermanentError } from "@/shared/errors";
+import { canTransition, ORDER_STATUS_LABELS, ORDER_STATUSES, type OrderStatus } from "@/lib/order-status";
+import { PermanentError, RetryableError } from "@/shared/errors";
 
 export type OrderLineInput = {
   productId: string;
@@ -119,33 +119,68 @@ export async function listOrderEvents(executor: Executor, orderId: string): Prom
 /**
  * Move o status respeitando a máquina de estados. Idempotente: pedir a
  * transição para o status atual não é erro (a saga pode ser reexecutada).
+ *
+ * Lê, decide e grava com `WHERE status = <o que leu>`: se outra transação
+ * mudou o status no meio (o painel e a saga ao mesmo tempo), o UPDATE não
+ * pega linha e a decisão é refeita com o status novo — que pode virar no-op
+ * ou transição inválida, mas nunca sobrescreve o que a outra gravou. A
+ * máquina não tem ciclo, então isso termina.
+ *
+ * Com `from`, quem chama já decidiu a partir de um status (o que o painel
+ * mostrou): se ele mudou, recusa em vez de refazer a decisão.
  */
 export async function transitionOrder(
   executor: Executor,
   orderId: string,
   to: OrderStatus,
+  options: { from?: OrderStatus } = {},
 ): Promise<{ changed: boolean; from: OrderStatus }> {
-  const order = await executor.query.orders.findFirst({
-    where: eq(orders.id, orderId),
-    columns: { id: true, status: true },
-  });
-  if (!order) throw new PermanentError("order_not_found", "Pedido não encontrado.", { orderId });
+  for (let round = 0; round <= ORDER_STATUSES.length; round += 1) {
+    const order = await findOrderStatus(executor, orderId);
+    if (!order) throw new PermanentError("order_not_found", "Pedido não encontrado.", { orderId });
 
-  const from = order.status;
-  if (from === to) return { changed: false, from };
+    const from = order.status;
+    if (from === to) return { changed: false, from };
+    if (options.from && from !== options.from) throw statusChanged(orderId, options.from, from);
 
-  if (!canTransition(from, to)) {
-    throw new PermanentError("invalid_order_transition", `Transição inválida: ${from} → ${to}.`, {
-      orderId,
-      from,
-      to,
-    });
+    if (!canTransition(from, to)) {
+      throw new PermanentError("invalid_order_transition", `Transição inválida: ${from} → ${to}.`, {
+        orderId,
+        from,
+        to,
+      });
+    }
+
+    const updated = await executor
+      .update(orders)
+      .set({ status: to, updatedAt: new Date() })
+      .where(and(eq(orders.id, orderId), eq(orders.status, from)))
+      .returning({ id: orders.id });
+    if (updated.length === 0) continue; // mudou no meio: decide de novo com o status atual
+
+    // `pending` é só o estado inicial: nenhuma transição volta para ele.
+    if (to !== "pending") await recordOrderEvent(executor, orderId, to);
+    return { changed: true, from };
   }
+  throw new RetryableError("order_status_contention", "O status do pedido mudou várias vezes ao mesmo tempo.", {
+    orderId,
+  });
+}
 
-  await executor.update(orders).set({ status: to, updatedAt: new Date() }).where(eq(orders.id, orderId));
-  // `pending` é só o estado inicial: nenhuma transição volta para ele.
-  if (to !== "pending") await recordOrderEvent(executor, orderId, to);
-  return { changed: true, from };
+function statusChanged(orderId: string, expected: OrderStatus, current: OrderStatus): PermanentError {
+  return new PermanentError(
+    "order_status_changed",
+    `O pedido mudou para "${ORDER_STATUS_LABELS[current]}" enquanto isso. Recarregue a página e confira.`,
+    { orderId, expected, current },
+  );
+}
+
+/** Status atual do pedido (e o número, que liga o pedido à saga dele). */
+export async function findOrderStatus(executor: Executor, orderId: string) {
+  return executor.query.orders.findFirst({
+    where: eq(orders.id, orderId),
+    columns: { id: true, status: true, orderNumber: true },
+  });
 }
 
 /** Resumo do pagamento que o pedido guarda (veio na resposta do serviço de pagamentos). */

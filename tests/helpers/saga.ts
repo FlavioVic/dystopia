@@ -16,7 +16,7 @@ import { outbox, sagas } from "@/db/schema";
 import { paymentsDb } from "@/services/payments/db";
 import { queueDepths } from "@/queue/broker";
 import { sagaHandlers } from "@/queue/handlers";
-import { drainQueues, type DrainReport } from "@/queue/worker";
+import { drainQueues, type DrainReport, type Handlers } from "@/queue/worker";
 import { SAGA_QUEUE } from "@/saga/messaging";
 import { runSagaInline } from "@/saga/runner";
 import { createNotificationHandlers } from "@/services/notifications/delivery";
@@ -42,9 +42,12 @@ const QUEUES = { saga: SAGA_QUEUE, payments: PAYMENTS_QUEUE, notifications: NOTI
  * Publica a outbox e consome o que estiver PRONTO numa fila (ou em todas),
  * sem esperar retry. Devolve o que aconteceu.
  */
-export async function work(queue: keyof typeof QUEUES | "all" = "all"): Promise<DrainReport> {
+export async function work(
+  queue: keyof typeof QUEUES | "all" = "all",
+  handlers: Handlers = testHandlers,
+): Promise<DrainReport> {
   const queues = queue === "all" ? ALL_QUEUES : [QUEUES[queue]];
-  return drainQueues({ queues, handlers: testHandlers, budgetMs: 5_000, outboxes: ALL_OUTBOXES });
+  return drainQueues({ queues, handlers, budgetMs: 5_000, outboxes: ALL_OUTBOXES });
 }
 
 /** Espera as mensagens das filas de espera (retry) voltarem para a fila de trabalho. */
@@ -60,7 +63,7 @@ export async function waitForRetries(timeoutMs = 3_000): Promise<void> {
 
 export async function settleSaga(
   sagaId: string,
-  options: { inline?: boolean; timeoutMs?: number } = {},
+  options: { inline?: boolean; timeoutMs?: number; handlers?: Handlers } = {},
 ): Promise<SagaRow> {
   if (options.inline !== false) await runSagaInline(sagaId);
 
@@ -70,7 +73,7 @@ export async function settleSaga(
     if (!saga) throw new Error(`saga ${sagaId} sumiu`);
     if (TERMINAL.includes(saga.status)) return saga;
 
-    const report = await work("all");
+    const report = await work("all", options.handlers);
     if (report.received === 0) await new Promise((resolve) => setTimeout(resolve, 50));
   }
 

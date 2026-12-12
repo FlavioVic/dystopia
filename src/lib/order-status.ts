@@ -81,6 +81,27 @@ export function isTerminalStatus(status: OrderStatus): boolean {
 }
 
 /**
+ * Mudança manual de status (painel) bloqueada? Devolve o porquê, ou `null`.
+ * Enquanto a saga do checkout pode mexer no pedido, o status é dela — ela
+ * confirma (pago) ou cancela (com o motivo):
+ * - saga em andamento (`running`, `compensating`): espera ela terminar;
+ * - saga parada (`halted`, `failed`) com o pedido ainda pendente: quem
+ *   destrava é retomar a saga, não mudar o status à mão. Cancelar ali deixava
+ *   o cliente cobrado sem pedido; marcar pago, pedido pago sem cobrança.
+ * Recebe o status da saga como texto (o da tabela `sagas`): este módulo é
+ * puro e a tela do painel usa a mesma regra para explicar o bloqueio.
+ */
+export function manualStatusLock(order: OrderStatus, saga: string | null): string | null {
+  if (saga === "running" || saga === "compensating") {
+    return "O checkout deste pedido ainda está em andamento: quem confirma ou cancela é a saga. Espere ela terminar.";
+  }
+  if (order === "pending" && (saga === "halted" || saga === "failed")) {
+    return "A saga deste pedido parou antes de decidir o status. Retome-a em Orquestração em vez de mudar à mão.";
+  }
+  return null;
+}
+
+/**
  * Motivo do cancelamento em palavras de cliente, a partir do código gravado no
  * evento `cancelled` — sem vazar detalhe técnico. Fonte única: a saga usa a
  * mesma tradução no relatório dela.
