@@ -437,6 +437,8 @@ resto dessas camadas. Os **alertas** são uma função pura
 | Cobrança sem resultado há mais de 30 min | crítico | conciliação |
 | Broker inacessível | crítico | RabbitMQ fora — nada se perde (fica na outbox), mas nada anda |
 | DLQ | crítico | mensagem esgotou as tentativas ou falhou de forma permanente |
+| Assistente no teto do dia | crítico | o teto diário (`ASSISTANT_DAILY_BUDGET`) acabou: o assistente responde que volta mais tarde, sem chamar o provedor |
+| Assistente perto do teto | aviso | 80% do teto usado: dá para subir o teto antes de ele desligar para todo mundo |
 | Outbox atrasada | aviso | mensagem esperando publicação há mais de 60 s — relay parado? |
 | Saga parada | aviso | em andamento sem progresso há mais de 5 min |
 

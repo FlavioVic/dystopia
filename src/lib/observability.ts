@@ -26,7 +26,8 @@ export type Alert = {
     | "charge-without-order"
     | "order-without-charge"
     | "charge-stuck"
-    | "assistant-budget";
+    | "assistant-budget"
+    | "assistant-budget-near";
   level: AlertLevel;
   title: string;
   detail: string;
@@ -37,6 +38,9 @@ export type Alert = {
  * não há janela aberta (ninguém conversou nas últimas 24 h, ou ele está desligado).
  */
 export type AssistantBudgetUsage = { used: number; limit: number; resetsInSeconds: number };
+
+/** A partir desta fração do teto, o painel avisa (antes do crítico, que é o teto). */
+export const ASSISTANT_BUDGET_WARNING_RATIO = 0.8;
 
 export type AlertThresholds = {
   /** Mensagem esperando publicação mais que isso = relay parado ou broker fora. */
@@ -206,6 +210,16 @@ export function computeAlerts(
       level: "critical",
       title: `Assistente no teto do dia: ${assistant.limit} mensagens`,
       detail: `Até o teto virar (em ${formatDuration(assistant.resetsInSeconds * 1_000)}), o assistente responde que volta mais tarde, sem chamar o provedor. Visita de verdade: suba ASSISTANT_DAILY_BUDGET. Abuso: o teto já está segurando a conta.`,
+    });
+  } else if (assistant && assistant.used >= Math.ceil(assistant.limit * ASSISTANT_BUDGET_WARNING_RATIO)) {
+    // Aviso, sem e-mail: ainda dá para decidir com calma, antes de o
+    // assistente desligar para todo mundo.
+    const left = assistant.limit - assistant.used;
+    alerts.push({
+      id: "assistant-budget-near",
+      level: "warning",
+      title: `Assistente perto do teto do dia: ${assistant.used} de ${assistant.limit} mensagens`,
+      detail: `${plural(left, "mensagem resta", "mensagens restam")} até o teto virar (em ${formatDuration(assistant.resetsInSeconds * 1_000)}). Visita de verdade: suba ASSISTANT_DAILY_BUDGET antes que acabe.`,
     });
   }
 
