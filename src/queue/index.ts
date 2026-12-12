@@ -51,6 +51,8 @@ export type QueueMessage = {
   /** Tentativa atual (1 = primeira entrega). */
   attempt: number;
   maxAttempts: number;
+  /** Quem consome esta entrega (o id do worker). A saga grava como dono do lease. */
+  consumer?: string;
 };
 
 /**

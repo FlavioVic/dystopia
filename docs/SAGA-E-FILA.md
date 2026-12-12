@@ -386,7 +386,7 @@ notificação `sent` não sai de novo, resposta só aplica em passo `waiting`.
 | Passo nunca aplica duas vezes | Log `completed` é registro de idempotência; efeito externo usa chave (`payments.idempotency_key`) |
 | Mensagem repetida não faz mal | Lease da saga + log de passos; consumidores idempotentes |
 | Backoff respeitado mesmo com duplicata | Durante o backoff a saga segura o lease até a hora do retry |
-| Worker morto não trava nada | Broker reentrega o que ficou sem `ack`; lease da saga com prazo + reconciliação |
+| Worker morto não trava nada | Broker reentrega o que ficou sem `ack`; lease da saga com prazo, em nome do worker (`locked_by`), + reconciliação. Provado com SIGKILL no processo de verdade (`chaos-worker.test.ts`) |
 | Nada fica parado para sempre | Reconciliação recria o avanço de saga parada há mais de 1 min |
 | Sem venda sem estoque | `UPDATE ... WHERE stock_quantity >= quantidade` (0 linhas = erro permanente) |
 | Erro repetido não gira para sempre | Tentativa contada antes de executar + DLQ |

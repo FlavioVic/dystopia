@@ -179,11 +179,16 @@ export async function closeHaltedSaga(
   return { closed: closed.length > 0 };
 }
 
+/** O worker que consome a mensagem fica como dono do lease (o painel mostra quem está com a saga). */
+function leaseHolder(message: QueueMessage): AdvanceOptions {
+  return message.consumer ? { workerId: message.consumer } : {};
+}
+
 /** Handler de `saga.advance`. */
 export async function handleSagaAdvance(message: QueueMessage, options: AdvanceOptions = {}): Promise<HandlerResult> {
   const sagaId = typeof message.payload.sagaId === "string" ? message.payload.sagaId : null;
   if (!sagaId) throw new PermanentError("invalid_message", "saga.advance sem sagaId no payload");
-  return toHandlerResult(await advanceSaga(sagaId, options));
+  return toHandlerResult(await advanceSaga(sagaId, { ...leaseHolder(message), ...options }));
 }
 
 /**
@@ -198,7 +203,7 @@ export async function handleSagaReply(message: QueueMessage, options: AdvanceOpt
 
   const applied = await applyStepReply(reply);
   logger.debug("resposta de passo remoto", { sagaId: reply.sagaId, step: reply.step, phase: reply.phase, applied });
-  return toHandlerResult(await advanceSaga(reply.sagaId, options));
+  return toHandlerResult(await advanceSaga(reply.sagaId, { ...leaseHolder(message), ...options }));
 }
 
 function toHandlerResult(outcome: AdvanceOutcome): HandlerResult {
