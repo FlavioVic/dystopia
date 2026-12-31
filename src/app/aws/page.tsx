@@ -16,7 +16,7 @@ const REPO = "https://github.com/FlavioVic/dystopia";
 
 /** Medido nos runs do workflow AWS; os links ficam em docs/AWS.md › Prova. */
 const NUMBERS = [
-  { value: "54", label: "recursos criados por código" },
+  { value: "50+", label: "recursos criados por código" },
   { value: "3", label: "containers: loja, pedidos e pagamentos" },
   { value: "16 min", label: "para a infraestrutura subir do zero" },
   { value: "US$ 0,09", label: "por hora ligada (estimativa)" },
@@ -102,6 +102,28 @@ export default function AwsPage() {
           </figcaption>
         </figure>
       </div>
+
+      <Sector tone="crimson" narrow>
+        <h2 className="display-4 display-4--compact">A compra de teste</h2>
+        <figure className="mt-6">
+          <video
+            src="/aws/compra.webm"
+            poster="/aws/compra.webp"
+            width={800}
+            height={450}
+            controls
+            muted
+            playsInline
+            preload="none"
+            aria-label="Gravação de duas compras de teste na AWS, sem som"
+            className="h-auto w-full border border-border"
+          />
+          <figcaption className="mt-3 text-sm text-foreground-muted">
+            Gravada pelo navegador automático, no endereço público da AWS, e reproduzida mais devagar. Na primeira
+            compra o pagamento é aprovado. Na segunda ele é recusado, e o pedido se desfaz.
+          </figcaption>
+        </figure>
+      </Sector>
 
       <Sector tone="graphite" narrow>
         <h2 className="display-4 display-4--compact">O que sobe</h2>
