@@ -19,7 +19,7 @@ services:
   db:
     # A versão da produção (Neon). Do 18 em diante a imagem guarda os dados em
     # /var/lib/postgresql/<versão>/docker, e o volume monta um nível acima.
-    # Volume criado pelo 16 não abre no 18: veja README › Rodando
+    # Volume criado pelo 16 não abre no 18: veja docs/ARQUITETURA.md › Rodar na máquina
     # (`docker compose down -v` antes de subir com esta versão).
     image: postgres:18-alpine
     restart: unless-stopped

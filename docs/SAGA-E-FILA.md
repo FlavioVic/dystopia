@@ -1,6 +1,7 @@
 # Checkout: saga, fila e pagamentos
 
-Como um pedido vira pago (ou desfeito) sem nunca ficar pela metade. Guia de
+Como um pedido vira pago ou é desfeito. Existe um terceiro fim: depois da
+cobrança, um passo que não anda para a saga e espera alguém no painel. Guia de
 engenharia (camadas, invariantes, como estender): [`ARQUITETURA.md`](ARQUITETURA.md).
 
 ## O checkout como SAGA
@@ -157,9 +158,10 @@ saga ◀──── saga.reply ──────── fila saga ◀─relay�
 - **Banco próprio**: pagamentos guarda as cobranças no banco dele
   (`PAYMENTS_DATABASE_URL`, migrations em `drizzle-payments/`), com a outbox
   dele — a resposta commita junto com a cobrança, lá, e o relay do processo
-  de pagamentos publica. A loja nunca lê essa tabela: a resposta da cobrança
-  traz o resumo (meio, provedor, transação, quando) e o passo `confirm-order`
-  grava esse resumo no pedido.
+  de pagamentos publica. A loja nunca lê a tabela de cobranças (da `outbox`
+  de lá ela mede o atraso, para o painel, e apaga o que já é antigo): a resposta
+  da cobrança traz o resumo (meio, provedor, transação, quando) e o passo
+  `confirm-order` grava esse resumo no pedido.
 - **Simulação é token de teste**: o modo demonstração não é campo do comando;
   é um `paymentToken` como `sim_decline` ou `sim_flaky_once`, igual aos cartões
   de teste do Stripe. Pagamentos só aceita token de teste com o modo
@@ -223,7 +225,7 @@ compara os dois lados e cada divergência vira **alerta crítico**:
 | Pedido pago sem cobrança aprovada | pedido pago, em preparo, enviado ou entregue sem cobrança aprovada |
 | Cobrança sem resultado | `pending` (inclusive `outcome_unknown`) há mais de 30 min |
 
-A loja não lê o banco de pagamentos — nem para conferir. Então pergunta pelo
+A loja não lê as cobranças no banco de pagamentos — nem para conferir. Então pergunta pelo
 contrato:
 
 ```

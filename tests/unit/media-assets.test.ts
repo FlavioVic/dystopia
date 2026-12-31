@@ -48,12 +48,18 @@ function mediaFiles(dir: string): string[] {
 describe("peso da mídia", () => {
   // E-mail é a exceção: Outlook e Gmail antigo não mostram webp.
   const EMAIL_ONLY = path.join(PUBLIC, "email");
+  // A gravação do README também: é um GIF só, que o site não serve.
+  const README_GIF = path.resolve(PUBLIC, "../docs/screenshots/compra-recusada.gif");
   const files = [...mediaFiles(PUBLIC), ...mediaFiles(path.resolve(PUBLIC, "../docs/screenshots"))];
 
   it("imagem é webp e tem menos de 300 KB; vídeo é webm", () => {
     assert.ok(files.length > 0);
     for (const full of files) {
       const name = path.relative(PUBLIC, full);
+      if (full === README_GIF) {
+        assert.ok(statSync(full).size < 4 * 1024 * 1024, `${name}: passou de 4 MB`);
+        continue;
+      }
       if (/\.(mp4|mov|avi|mkv|webm)$/i.test(full)) {
         assert.match(full, /\.webm$/, `${name}: vídeo tem que ser webm`);
         continue;

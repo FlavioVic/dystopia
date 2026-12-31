@@ -1,5 +1,5 @@
 /**
- * Aviso de quem está na conta demo (senha pública em /sobre): tudo que ela
+ * Aviso de quem está na conta demo (senha pública em /entrar e /sobre): tudo que ela
  * guarda — endereço, pedido — qualquer outro visitante vê ao entrar.
  */
 export function DemoAccountNotice({ className = "" }: { className?: string }) {

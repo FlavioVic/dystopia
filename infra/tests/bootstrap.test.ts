@@ -116,13 +116,21 @@ describe("base da conta: o que o deploy pode", () => {
       "ecr:BatchGetImage",
       "ecr:GetAuthorizationToken",
       "ecr:GetDownloadUrlForLayer",
+      "kms:Decrypt",
       "logs:CreateLogStream",
       "logs:PutLogEvents",
       "ssm:GetParameters",
     ]);
     const bySid = (sid: string) => statements.find((statement: any) => statement.Sid === sid);
+    assert.deepEqual(bySid("DecifrarSegredos").Condition, { StringEquals: { "kms:ViaService": "ssm.us-east-2.amazonaws.com" } });
     assert.equal(bySid("LerSegredos").Resource, "arn:aws:ssm:us-east-2:123456789012:parameter/dystopia/*");
     assert.equal(bySid("PuxarImagem").Resource, "arn:aws:ecr:us-east-2:123456789012:repository/dystopia-*");
+  });
+
+  it("os alarmes têm para onde ir: o tópico manda para o e-mail do dono", () => {
+    const subscription = named("aws:sns/topicSubscription:TopicSubscription", "alerts-email").inputs;
+    assert.equal(subscription.protocol, "email");
+    assert.equal(subscription.endpoint, "alerta@exemplo.dev");
   });
 
   it("alerta de gasto sobre o custo bruto (no plano Free o líquido é sempre zero)", () => {
