@@ -8,4 +8,4 @@ runtime:
     packagemanager: npm
 config:
   aws:region:
-    value: us-east-1
+    value: us-east-2

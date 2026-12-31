@@ -3,7 +3,7 @@ import * as pulumi from "@pulumi/pulumi";
 import * as random from "@pulumi/random";
 
 /**
- * Base de vida longa do ambiente AWS — roda UMA vez, da máquina do dono, com
+ * Base de vida longa do ambiente AWS — roda UMA vez, no CloudShell do dono, com
  * credencial de administrador (docs/AWS.md). Fica de pé quando o ambiente é
  * derrubado: nada aqui cobra por hora.
  *
