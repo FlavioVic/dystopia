@@ -1,7 +1,7 @@
 /**
  * Caso de uso (de operação): conciliar pagamentos e pedidos.
  *
- * A loja não lê o banco de pagamentos — nem para conferir. Então pergunta,
+ * A loja não lê as cobranças no banco de pagamentos, nem para conferir. Então pergunta,
  * pelo contrato: pede o extrato (`payments.ledger`) das cobranças aprovadas ou
  * sem resultado, uma página por mensagem, e guarda a foto do lado dela
  * (`payment_ledger_entries`) enquanto a conversa dura. Na última página

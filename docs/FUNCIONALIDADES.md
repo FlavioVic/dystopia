@@ -38,8 +38,46 @@ cidade: contenção, disciplina, permanência. No código, isso vira regra:
 O kit da linguagem gráfica (régua com índice, rótulo de classificação, botões,
 grade com régua, campos de formulário) mora em `src/components/Kit.tsx`.
 
+# Telas
+
+| Pedido confirmado, com o andamento | Pagamento recusado: tudo desfeito |
+|---|---|
+| ![Pedido confirmado](screenshots/pedido-confirmado.webp) | ![Pedido compensado](screenshots/pedido-compensado.webp) |
+
+| Painel de orquestração (`/admin/orquestracao`) |
+|---|
+| ![Orquestração](screenshots/admin-orquestracao.webp) |
+
+| Assistente consultando o catálogo | E-mail de confirmação |
+|---|---|
+| ![Assistente](screenshots/assistente.webp) | ![E-mail](screenshots/email-compra.webp) |
+
+| Serviços e orçamento | Portfólio |
+|---|---|
+| ![Serviços](screenshots/servicos.webp) | ![Portfólio](screenshots/portfolio.webp) |
+
+| Produto com foto real e ficha técnica | Checkout com cupom |
+|---|---|
+| ![Produto](screenshots/produto.webp) | ![Checkout](screenshots/checkout.webp) |
+
+| Painel admin | Celular |
+|---|---|
+| ![Admin](screenshots/admin-dashboard.webp) | ![Celular](screenshots/mobile-home.webp) |
+
+Os prints são gerados contra um banco populado só pelo seed, com pedidos feitos
+pelo próprio fluxo da loja num navegador de verdade (Playwright): uma compra
+aprovada com cupom, uma recusada e uma com o gateway instável — por isso o
+painel de orquestração mostra 2 de 3 concluídas e uma retentativa no passo de
+pagamento. Quem escolhe a resposta do gateway é o modo demonstração
+(`ALLOW_CHECKOUT_SIMULATION`). O do assistente é uma conversa real com o
+modelo, no site publicado.
+
 # Páginas da loja
 
+- **Home**: fala com o cliente de serviço (orçamento) e com quem avalia o
+  projeto. O botão "Testar a demo" leva a `/entrar?volta=/produtos`.
+- **`/entrar`** mostra a conta de demonstração, com e-mail e senha. Os campos
+  ficam vazios: a pessoa digita, e o login segue as mesmas regras.
 - **`/sobre`** fala da **loja**, não do projeto: o que ela vende (categorias e
   os quatro serviços), como o atendimento funciona (solicitação, diagnóstico,
   execução com aprovação, entrega), os compromissos — com os valores das
@@ -50,6 +88,8 @@ grade com régua, campos de formulário) mora em `src/components/Kit.tsx`.
 - **Página do produto**: galeria com tela cheia; logo abaixo do botão de
   comprar, os **cupons em vigor** com "copiar código" (no fim da página,
   depois da ficha técnica, ninguém via).
+- **Busca** do Postgres (português, sem acento, por prefixo, ordenada por
+  relevância), com índice GIN; listagens paginadas.
 
 # Conta do cliente
 
@@ -138,7 +178,8 @@ fora.
 
 Dois bancos. O da **loja** (`src/db/schema.ts`, migrations em `drizzle/`) e o
 de **pagamentos** (`src/services/payments/schema.ts`, migrations em
-`drizzle-payments/`), que só o processo de pagamentos lê. A cobrança saiu do
+`drizzle-payments/`). As cobranças, só o processo de pagamentos lê; da `outbox`
+de lá, o painel mede o atraso e o worker apaga o que já é antigo. A cobrança saiu do
 banco da loja na migration `0015`; o pedido guarda só o resumo que veio na
 resposta (meio, status, provedor e id da transação).
 

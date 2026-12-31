@@ -24,6 +24,78 @@ estoque, pagamento ou fila.
 | `npm run db:seed` | Repopula o banco de dev (TRUNCATE + inserts) |
 | `APP_DB_PASSWORD=… npm run db:app-role` | Cria/atualiza o usuário do app (`dystopia_app`, só DML). Roda com a conexão do dono, depois de migrar |
 
+## Rodar na máquina
+
+A stack inteira (banco, broker, migrations, app, worker e pagamentos):
+
+```bash
+docker compose --profile app up -d --build
+docker compose --profile app run --rm migrate npm run db:seed
+# loja em http://localhost:3000 · painel do RabbitMQ em http://localhost:15672
+```
+
+Para desenvolver, só a infraestrutura sobe em container:
+
+```bash
+cp .env.example .env              # já aponta para o compose (5544, senhas de dev)
+npm install
+docker compose up -d              # Postgres (5544) + RabbitMQ (5672)
+PAYMENTS_DATABASE_CREATE=1 npm run db:migrate && npm run db:seed   # loja + banco de pagamentos
+npm run dev                       # app em http://localhost:3000
+npm run worker                    # outro terminal: filas saga e notifications
+npm run worker:payments           # outro terminal: processo de pagamentos
+```
+
+O Postgres do compose é o 18, a versão da produção. Quem tem um volume criado
+quando o compose usava o 16 precisa recomeçar o banco local uma vez: o 18 não
+abre os arquivos do 16 e guarda os dados em outro caminho dentro do volume.
+`docker compose down -v` apaga os volumes; depois, `docker compose up -d` e
+as migrations e o seed de novo (os bancos de teste o `npm test` recria
+sozinho).
+
+Contas do seed local: `admin@dystopia.dev` / `admin123` e
+`cliente@dystopia.dev` / `cliente123`. No primeiro login o admin cadastra um
+app autenticador (QR em `/conta/seguranca`); o painel não abre sem ele. Contra
+banco remoto o seed se recusa a rodar sem confirmação explícita e senha de
+admin forte.
+
+Antes de commitar, `npm run lint` e `npx tsc --noEmit` precisam ficar limpos.
+A formatação é do Prettier: `npm run format` escreve e `npm run format:check`
+só confere. A config (`.prettierrc.json` + `.editorconfig`) foi calibrada para
+casar com o estilo que o código já usava, e a reformatação em massa saiu
+sozinha, num commit só (#71).
+
+## Stack
+
+Next.js 16 (App Router, Server Actions) · TypeScript · PostgreSQL + Drizzle ·
+RabbitMQ (`amqplib`) · Zod · Tailwind CSS v4 · `node:test` + Playwright.
+
+Orquestrador, relay da outbox, política de retry e logger são do projeto — é
+onde está o interesse do portfólio. O Stripe é chamado por `fetch`, sem SDK.
+
+As escolhas em resumo (a versão longa está em [`DECISOES.md`](DECISOES.md)):
+
+- **SAGA em vez de uma transação só.** A transação cobre só o banco; pagamento,
+  e-mail e integrações não fazem `ROLLBACK`. Cada passo é atômico e tem
+  compensação explícita até a cobrança; depois dela, o que não anda para e espera
+  alguém, em vez de virar pedido pago sem estoque ou estoque baixado sem cobrança.
+- **RabbitMQ com outbox.** A saga precisa de fila de trabalho: `ack` por
+  mensagem, reentrega quando o consumidor morre, atraso para retry e DLQ — o
+  modelo nativo do RabbitMQ. Kafka é um log (ótimo para stream com replay), sem
+  `ack` por mensagem nem atraso nativo. E publicar a partir de uma transação
+  exige outbox com qualquer broker; sem ela é *dual write*.
+- **Drizzle.** SQL explícito e tipado a partir do schema, sem engine binária, e
+  migrations geradas em SQL que dá para revisar — o que importa num projeto que
+  depende de `FOR UPDATE SKIP LOCKED`, índice parcial, `NULLS NOT DISTINCT` e
+  índice GIN sobre expressão.
+- **Serviços no mesmo deploy.** O custo de operar cada serviço separado não se
+  paga aqui; o de não ter fronteira, sim. As fronteiras são reais (sem import
+  cruzado, verificado por teste) e pagamentos já é separado de verdade: processo,
+  banco e outbox próprios. A loja só conhece uma **cobrança** pelo que chega por
+  mensagem. O que ela abre no banco de pagamentos é a caixa de saída (`outbox`):
+  o painel mede quanto falta publicar, o worker apaga as mensagens antigas e, no
+  worker embutido, o mesmo processo publica as duas caixas.
+
 ## Camadas (e a regra de dependência)
 
 ```
@@ -314,62 +386,8 @@ revise o SQL → `npm run db:migrate`. Nunca edite migration já aplicada.
 
 ## Testes
 
-- `tests/unit/` — função pura, sem banco (`npm run test:unit`).
-- `tests/integration/` — Postgres e RabbitMQ reais, rodando em série;
-  `resetDatabase()` no `beforeEach` (trunca e esvazia as filas de teste) e
-  `closeDatabase()` no `after` (fecha pool e conexão AMQP — senão o processo
-  não encerra). Retry passa de verdade pelas filas de espera (50–400 ms nos
-  testes): espere com `waitForRetries()`, não adiante relógio.
-- `tests/e2e/` — navegador (Playwright, `npm run test:e2e`) contra a loja
-  rodando — por padrão a stack do `docker compose --profile app`. A fixture
-  falha o teste em qualquer erro de console ou violação de CSP; o
-  `acessibilidade.spec.ts` roda o axe (WCAG 2.1 AA) nas páginas públicas,
-  da conta e do admin. Os testes compram de verdade e rodam em paralelo:
-  não dependa do "primeiro produto da lista" nem de estoque fixo.
-  `stripe.spec.ts` paga pelo Stripe real (modo de teste: `4242…` aprova,
-  `4000 0000 0000 0002` recusa) e se pula quando o app não tem chave — na
-  stack, `STRIPE_PUBLISHABLE_KEY`/`STRIPE_SECRET_KEY` de teste no `.env`; no
-  CI, secrets do repositório. A fixture ignora só falha de REDE para domínio
-  do Stripe (antifraude bloqueado por DNS/adblock), nunca violação de CSP.
-- `tests/integration/chaos-worker.test.ts` — caos: sobe o worker de verdade
-  (o processo do `npm run worker`), mata com SIGKILL no meio de um avanço,
-  publica avanços em dobro e deixa dois workers disputando as filas; no fim,
-  cada efeito (estoque, cupom, cobrança, e-mail, carrinho) aconteceu uma vez
-  e nada sobrou em fila. Leva ~35 s, porque espera o lease do morto vencer
-  (30 s, o de produção).
-- `tests/integration/chaos-network.test.ts` — caos de rede: o worker de
-  verdade fica de pé, e o que cai é a rede até o Postgres e o RabbitMQ, por
-  um proxy TCP dentro do teste (`helpers/flaky-proxy.ts`, sem toxiproxy nem
-  container a mais). No corte (conexões com RST, novas recusadas por um
-  tempo), o worker tem que ficar de pé e reconectar. Na partição (a rede para
-  sem fechar nada, por mais que o lease), outro worker assume, e as gravações
-  atrasadas do isolado não podem aplicar nada. ~70 s, as duas esperas do
-  lease. Foi este teste que achou a conexão emprestada sem ouvinte de `error`
-  (`db/index.ts`).
-- `tests/integration/saga-lease.test.ts` — o outro lado do lease: o executor
-  que NÃO morreu, só sumiu além do prazo e voltou (o zumbi). Ele fica preso
-  num lock de linha no meio da baixa de estoque, outro assume e ele volta.
-  O fencing (`holdLease` e as gravações filtradas por `locked_by`) barra o que
-  ele ia gravar, e o estoque baixa uma vez só.
-- `tests/integration/migrations.test.ts` — migration que transforma DADO
-  ganha teste: banco descartável, aplica até a anterior, insere dados no
-  formato antigo, aplica e confere.
-- `tests/helpers/` — fixtures (`seedCheckoutFixture`), o atalho `startCheckout`,
-  que monta o pedido igual à Server Action, e `work()`/`settleSaga()`/
-  `pendingWork()` para consumir e inspecionar as filas.
-- O runner (`tests/run.ts`) deriva o banco de teste do `DATABASE_URL`
-  (`..._test`), cria e migra sozinho.
-- Teste de comportamento, não de implementação: os casos de saga checam o
-  **efeito** (estoque, cobrança, status, carrinho), não a chamada interna.
-- CI (`.github/workflows/ci.yml`) repete a sequência completa com Postgres e
-  RabbitMQ de verdade: tipos → lint → migrations em banco limpo → testes →
-  build. Se passar local e quebrar no CI, suspeite de algo que depende do
-  banco de dev já populado.
-- Lighthouse (`lighthouserc.json`) roda no fim do job de navegador, contra a
-  mesma stack, em cinco páginas públicas: acessibilidade ≥ 95, boas práticas e
-  SEO ≥ 90 barram; performance < 80 só avisa (oscila no runner). Relatórios no
-  artefato `lighthouse` da execução. Local: `npx @lhci/cli autorun` com a stack
-  de pé na porta 3000.
+Como rodar, o que cada pasta cobre e as regras para escrever teste novo estão
+em [`TESTES.md`](TESTES.md).
 
 ## Convenções
 
@@ -516,3 +534,11 @@ a revisão foi feita: meça de novo antes de começar. Em ordem de retorno:
   alto; só com apetite para mutirão.
 - **P6 (opcional) — dividir `schema.ts`** por domínio: menor retorno, risco
   com migrations — por último.
+
+## O que vem depois
+
+Fora o backlog acima, cada lista mora junto do assunto:
+
+- [O que eu faria com mais tempo ou tráfego](DECISOES.md#o-que-eu-faria-com-mais-tempo-ou-tráfego): produto e operação da loja
+- [Próximos passos](AWS.md#próximos-passos): o ambiente AWS
+- [Hardenings propostos](SEGURANCA.md#hardenings-propostos-não-aplicados-risco-x-ganho): segurança, o que foi avaliado e não aplicado, com o motivo
