@@ -32,9 +32,10 @@ on:
     # 00:17 em Brasília: derruba o que tiver ficado de pé.
     - cron: "17 3 * * *"
 
+# O token que assume a role da AWS (id-token) só nos dois jobs que falam com
+# ela: a compra de teste instala as dependências da loja e não precisa dele.
 permissions:
   contents: read
-  id-token: write
 
 # Um de cada vez: subir e derrubar juntos brigariam pelo mesmo estado.
 concurrency:
@@ -93,6 +94,9 @@ jobs:
     # Build com cache: ~5–10 min. Cancelar aqui não deixa nada pela metade
     # (no máximo uma imagem a mais no ECR).
     timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       matrix:
         imagem: [web, worker]
@@ -136,6 +140,9 @@ jobs:
     # `pulumi up`/`destroy` deixa a stack TRAVADA (lock no estado) e operações
     # pendentes: destrave com `pulumi cancel` (docs/AWS.md › "Job cancelado").
     timeout-minutes: 110
+    permissions:
+      contents: read
+      id-token: write
     outputs:
       url: ${{ steps.subir.outputs.url }}
     defaults:
