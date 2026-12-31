@@ -87,6 +87,12 @@ export function Footer({ categories }: { categories: Category[] }) {
               </Link>
             </li>
             <li>
+              <Link prefetch={false} href="/aws" className={item}>
+                Loja na AWS
+                <LinkPending />
+              </Link>
+            </li>
+            <li>
               <Link prefetch={false} href="/creditos" className={item}>
                 Créditos
                 <LinkPending />

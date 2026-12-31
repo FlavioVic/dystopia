@@ -5,22 +5,32 @@
   código ([Pulumi](https://www.pulumi.com/), TypeScript, pasta `infra/`).
 - **Quanto custa:** ~US$ 0,09 por hora ligado (estimativa). Não é cobrado: usa
   os créditos da conta. Fica desligado e sobe só para mostrar.
-- **Como ver funcionando:** pela seção "Prova", logo abaixo. Para ligar, o dono
-  roda o workflow **AWS** no GitHub Actions; o endereço sai no resumo do run.
+- **Como ver funcionando:** em [dystopia-fv.vercel.app/aws](https://dystopia-fv.vercel.app/aws)
+  ou na seção "Prova", logo abaixo. Para ligar, o dono roda o workflow **AWS**
+  no GitHub Actions.
 - **Desliga sozinho** à 00:17 de Brasília, para ninguém esquecer ligado.
 
 ## Prova
 
-O ambiente ainda não subiu. Os campos abaixo são preenchidos com o primeiro run.
+Subiu pela primeira vez em 31/12/2026, e o ciclo inteiro está nos runs públicos.
+A página [`/aws`](https://dystopia-fv.vercel.app/aws) do site mostra se ele está
+no ar agora e, se estiver, dá o endereço.
 
 | O quê | Valor |
 |---|---|
-| Run de subir | pendente <!-- PROVA: link do run de subir --> |
-| Run de derrubar | pendente <!-- PROVA: link do run de derrubar --> |
-| Vídeo da compra no endereço público | pendente <!-- PROVA: vídeo --> |
-| Prints (loja no `cloudfront.net`, painel `dystopia-aws`, tarefas no ECS) | pendente <!-- PROVA: prints --> |
-| Custo medido | pendente <!-- PROVA: custo medido, em dólar bruto, e por quantas horas --> |
-| Tempo de subida | pendente <!-- PROVA: tempo de subida, do resumo do run --> |
+| Subir | [run 53039777822](https://github.com/FlavioVic/dystopia/actions/runs/53039777822): 54 recursos, versão conferida e duas compras pelo endereço público, uma aprovada e uma recusada |
+| Derrubar | [run 53043119822](https://github.com/FlavioVic/dystopia/actions/runs/53043119822): os 54 recursos apagados, nenhum de sobra |
+| Tempo do Pulumi | 16 min para subir e 16 min para derrubar, quase tudo esperando o CloudFront |
+| Endereço e vídeos da última subida | [release `aws`](https://github.com/FlavioVic/dystopia/releases/tag/aws), publicado pelo próprio workflow |
+| Custo | ~US$ 0,09/h, estimado pela tabela de preços (conta [abaixo](#o-que-gasta-dos-créditos)) |
+
+Os três serviços no ECS:
+
+![ECS: 3 serviços ativos e 3 tarefas em execução](screenshots/aws-containers.webp)
+
+O painel do CloudWatch durante a primeira compra de teste:
+
+![CloudWatch: requisições, nenhum erro 5xx e tempo de resposta](../public/aws/painel.webp)
 
 ## Arquitetura
 
@@ -90,7 +100,8 @@ depois deles, o valor seria sempre zero e o alerta nunca tocaria.
   outro projeto.
 - **Fotos enviadas pelo painel** ficam no disco da tarefa e somem no próximo
   deploy. As do catálogo vêm na imagem.
-- **Sem domínio próprio:** o certificado é o padrão do `*.cloudfront.net`, que
+- **Sem domínio próprio:** o endereço é sorteado pela AWS e muda a cada subida (o
+  link fixo é a página `/aws`). O certificado é o padrão do `*.cloudfront.net`, que
   ainda aceita TLS 1.0/1.1. Do CloudFront ao load balancer o tráfego é HTTP, por
   dentro da rede da AWS.
 - **Uma tarefa de cada:** se ela cair, a loja fica fora até o ECS subir outra.
@@ -180,9 +191,10 @@ Tudo em Actions → **AWS** → Run workflow.
   2. roda a migração e só então sobe os serviços; se ela falhar, para ali;
   3. confere se a versão no ar é a pedida e se o catálogo abre;
   4. compra pelo endereço público, com um navegador: uma compra aprovada e uma
-     recusada. O vídeo fica 90 dias nos artefatos do run.
+     recusada;
+  5. publica o endereço e os vídeos no release `aws`, de onde a página `/aws` lê.
 
-  Conte uns 20 minutos, quase tudo esperando o CloudFront (estimativa).
+  Conte uns 25 minutos, quase tudo esperando o CloudFront.
 - **Derrubar:** `derrubar`. Some tudo o que gasta por hora; ficam a base, as
   imagens e o banco. Toda noite, à 00:17 de Brasília, isso roda sozinho. O
   GitHub pode atrasar o horário, e desliga agendamentos de repositório público

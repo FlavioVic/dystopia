@@ -39,6 +39,12 @@ test.describe("categoria", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await blockingViolations(page), "violações em /creditos").toEqual([]);
   });
+
+  test("página da AWS diz se o ambiente está no ar e é acessível (axe)", async ({ page }) => {
+    await page.goto("/aws");
+    await expect(page.getByText(/^(No ar agora|Desligada agora)/)).toBeVisible();
+    expect(await blockingViolations(page), "violações em /aws").toEqual([]);
+  });
 });
 
 test.describe("privacidade da conta", () => {

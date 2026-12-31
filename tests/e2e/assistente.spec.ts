@@ -103,11 +103,14 @@ test("acessibilidade do painel aberto, com conversa", async ({ page }) => {
 });
 
 test("API: outra origem e corpo gigante são recusados antes de chegar ao modelo", async ({ request, baseURL }) => {
-  // 2 MB: um pedido válido não passa de ~240 KB (MAX_BODY_BYTES).
-  const data = JSON.stringify({ messages: [{ role: "user", content: "a".repeat(2 * 1024 * 1024) }] });
-  const post = (origin: string) =>
-    request.post("/api/assistente", { headers: { origin, "content-type": "application/json" }, data });
+  const post = (origin: string, content: string) =>
+    request.post("/api/assistente", {
+      headers: { origin, "content-type": "application/json" },
+      data: JSON.stringify({ messages: [{ role: "user", content }] }),
+    });
 
-  expect((await post("https://outro-site.example")).status()).toBe(403);
-  expect((await post(new URL(baseURL!).origin)).status()).toBe(413);
+  expect((await post("https://outro-site.example", "oi")).status()).toBe(403);
+  // Pouco acima do teto (MAX_BODY_BYTES, ~240 KB). O servidor recusa sem ler o
+  // corpo: com 2 MB, a conexão às vezes cai antes de o envio terminar.
+  expect((await post(new URL(baseURL!).origin, "a".repeat(300 * 1024))).status()).toBe(413);
 });
