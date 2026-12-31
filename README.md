@@ -61,7 +61,7 @@ meio, outro continua de onde ele parou.
 - **Dados e fila:** PostgreSQL, Drizzle, RabbitMQ
 - **Testes:** `node:test`, Playwright, axe (acessibilidade), Lighthouse
 - **Entrega:** Docker, GitHub Actions, Vercel (a demo)
-- **Nuvem:** AWS com Pulumi, 54 recursos descritos em código, ver
+- **Nuvem:** AWS com Pulumi, mais de 50 recursos descritos em código, ver
   [a página](https://dystopia-fv.vercel.app/aws) e [`docs/AWS.md`](docs/AWS.md)
 
 ## Rodar na sua máquina
