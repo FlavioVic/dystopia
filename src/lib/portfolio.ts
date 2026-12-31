@@ -36,7 +36,7 @@ export const PORTFOLIO: PortfolioProject[] = [
       "Seis passos atômicos com compensação em ordem reversa",
       "Outbox + relay, retry por fila de espera (TTL + DLX) e DLQ",
       "Roda de graça: worker embutido na Vercel + Neon",
-      `${TEST_COUNT} testes automatizados, contra Postgres, RabbitMQ e Stripe reais`,
+      `${TEST_COUNT} testes automatizados: unitários, de integração (Postgres e RabbitMQ reais) e de navegador`,
     ],
     stack: ["Next.js 16", "TypeScript", "PostgreSQL", "RabbitMQ", "Drizzle", "Tailwind 4"],
     image: "/portfolio/dystopia-saga.webp",
