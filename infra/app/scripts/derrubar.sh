@@ -6,6 +6,11 @@
 # sai. Se for esse o caso: espera, apaga o que sobrou e tenta de novo.
 set -euo pipefail
 
+# Um "subir" cortado no meio deixa a stack travada, e o desligamento da noite
+# falharia sem ninguém ver. O workflow roda um de cada vez (concurrency), então
+# trava aqui é sempre sobra. Sem trava, o comando só reclama.
+pulumi cancel --yes >/dev/null 2>&1 || true
+
 if pulumi destroy --yes; then exit 0; fi
 
 echo "O destroy não terminou. Esperando o CloudFront soltar a rede (${ESPERA:-300} s)..."
