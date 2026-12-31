@@ -248,7 +248,7 @@ describe("ambiente AWS: operação", () => {
     }
   });
 
-  it("todo alarme avisa por e-mail quando dispara e quando passa", () => {
+  it("todo alarme avisa por e-mail quando dispara (e só aí: subir o ambiente não enche a caixa)", () => {
     const alarms = ofType("aws:cloudwatch/metricAlarm:MetricAlarm");
     assert.deepEqual(alarms.map((alarm) => alarm.inputs.name).sort(), [
       "dystopia-erro-no-log",
@@ -259,7 +259,7 @@ describe("ambiente AWS: operação", () => {
     ]);
     const topic = ["arn:aws:sns:us-east-2:123456789012:dystopia-alertas"];
     for (const { name, inputs } of alarms) {
-      assert.deepEqual([inputs.alarmActions, inputs.okActions], [topic, topic], name);
+      assert.deepEqual([inputs.alarmActions, inputs.okActions ?? undefined], [topic, undefined], name);
     }
   });
 

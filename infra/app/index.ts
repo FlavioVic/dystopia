@@ -538,8 +538,8 @@ const webService = new aws.ecs.Service(
   { dependsOn: [listener, ...ready] },
 );
 
-// Fargate normal também nos workers: o Spot economizaria menos de 1 centavo de
-// dólar por hora e pode cair no meio de uma demonstração.
+// Fargate normal também nos workers: o Spot economizaria pouco mais de 1 centavo
+// de dólar por hora e pode cair no meio de uma demonstração.
 const workerServices = (
   [
     ["worker", worker],
@@ -579,7 +579,8 @@ new aws.cloudwatch.LogMetricFilter("errors", {
 
 const albMetric = { LoadBalancer: loadBalancer.arnSuffix };
 const targetMetric = { ...albMetric, TargetGroup: targets.arnSuffix };
-const notify = { alarmActions: [alertsTopic], okActions: [alertsTopic] };
+// Só o disparo: com aviso de "voltou ao normal", cada subida mandaria 5 e-mails.
+const notify = { alarmActions: [alertsTopic] };
 
 new aws.cloudwatch.MetricAlarm(
   "site-down",
