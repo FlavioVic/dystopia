@@ -146,8 +146,8 @@ Depois, abra o e-mail da AWS e **confirme a inscrição**: sem isso, os alarmes
 disparam e não chegam.
 
 **Rode de novo quando `infra/bootstrap` mudar**, antes do próximo "subir": o
-workflow não atualiza a base. Digite o e-mail outra vez. O CloudShell não guarda
-a resposta anterior, e deixar em branco apaga a inscrição e o alerta de gasto.
+workflow não atualiza a base. O script recupera do Pulumi o e-mail da última vez
+e só pergunta de novo se não achar.
 
 ### 5. GitHub (Settings → Secrets and variables → Actions)
 
@@ -192,9 +192,8 @@ Tudo em Actions → **AWS** → Run workflow.
   passo em [`RECUPERACAO.md`](RECUPERACAO.md#8-ambiente-aws).
 - **Acompanhar:** CloudWatch → Dashboards → `dystopia-aws` (acessos, erros,
   tempo de resposta, CPU e memória) e Log groups → `/dystopia/aws`.
-- **Alarmes:** são 5, por e-mail, quando disparam e quando passam. Logo depois de
-  subir podem chegar avisos de "OK": é o alarme começando a medir. O que fazer com cada
-  um: [`RECUPERACAO.md`](RECUPERACAO.md#8-ambiente-aws).
+- **Alarmes:** são 5, por e-mail, quando disparam. O que fazer com cada um:
+  [`RECUPERACAO.md`](RECUPERACAO.md#8-ambiente-aws).
 
 ### Job cancelado
 
@@ -234,9 +233,8 @@ travada. Como soltar: [`RECUPERACAO.md`](RECUPERACAO.md#8-ambiente-aws).
   loja; app no banco como `dystopia_app`, que só lê e grava linha.
 - **Segredos** cifrados, lidos na hora de subir a tarefa. Não aparecem na
   definição dela nem no repositório.
-- **Número da conta:** o job que sobe e derruba troca o número por `***` no log,
-  a partir do login na AWS. O que é impresso antes disso, e o job das imagens,
-  ainda o mostram. Ele sozinho não dá acesso a nada.
+- **Número da conta:** sai como `***` no log a partir do login na AWS. Antes
+  disso ele aparece no endereço da role. Sozinho, não dá acesso a nada.
 - **Actions de terceiros** presas pelo hash do commit, porque rodam com a
   credencial da AWS. O Dependabot abre PR com os hashes novos.
 

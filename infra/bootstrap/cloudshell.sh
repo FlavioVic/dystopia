@@ -57,6 +57,9 @@ echo "Pulumi: $(pulumi whoami)"
 
 cd "$pasta"
 pulumi stack select "$stack" --create
+# Rodando de novo: recupera a configuração da última vez (o e-mail dos alertas).
+# Sem isto, um Enter no e-mail apagaria a inscrição e o alerta de gasto.
+pulumi config refresh --force >/dev/null 2>&1 || true
 if ! pulumi config get budgetEmail >/dev/null 2>&1; then
   read -rp "E-mail para o alerta de gasto (Enter para pular): " email
   if [ -n "$email" ]; then pulumi config set budgetEmail "$email"; fi
