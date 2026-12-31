@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef } from "react";
+import { useActionState, useRef, type ReactNode } from "react";
 import { Field, FormAlert, buttonPrimary } from "@/components/Kit";
 import { useFocusFirstError } from "@/components/useFocusFirstError";
 import { login, signup, type AuthState } from "@/lib/actions/auth";
@@ -12,15 +12,18 @@ import { RETURN_PARAM, withReturnPath } from "@/lib/return-path";
  * `returnTo`: página de origem (já conferida pela página), para onde a pessoa
  * volta depois de entrar ou se cadastrar — e que passa adiante se ela trocar
  * de login para cadastro no meio.
+ * `children`: bloco entre a apresentação e o formulário (a conta demo).
  */
 export function AuthForm({
   mode,
   notice,
   returnTo = null,
+  children,
 }: {
   mode: "login" | "signup";
   notice?: string | undefined;
   returnTo?: string | null;
+  children?: ReactNode;
 }) {
   const action = mode === "signup" ? signup : login;
   const [state, formAction, pending] = useActionState<AuthState, FormData>(action, undefined);
@@ -38,6 +41,8 @@ export function AuthForm({
           ? "Abra sua ficha para registrar aquisições e acompanhar pedidos."
           : "Apresente suas credenciais. Tentativas são registradas."}
       </p>
+
+      {children}
 
       <form ref={formRef} action={formAction} className="mt-7 flex flex-col gap-4" noValidate>
         {returnTo ? <input type="hidden" name={RETURN_PARAM} value={returnTo} /> : null}

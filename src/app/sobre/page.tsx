@@ -8,7 +8,7 @@ import { PROFILE } from "@/lib/portfolio";
 import { canonical } from "@/lib/seo";
 import { PROCESS, SERVICES } from "@/lib/services-catalog";
 import { FLAT_SHIPPING_CENTS, FREE_SHIPPING_MIN_CENTS } from "@/lib/domain/shipping";
-import { CONTACT_EMAIL, DEMO_ACCOUNT_EMAIL } from "@/lib/site";
+import { CONTACT_EMAIL, DEMO_ACCOUNT_EMAIL, DEMO_ACCOUNT_PASSWORD } from "@/lib/site";
 import { getStripePublishableKey } from "@/lib/stripe-public";
 import { LinkPending } from "@/components/LinkPending";
 
@@ -214,7 +214,9 @@ export default async function AboutPage() {
                 {DEMO_ACCOUNT_EMAIL}
               </code>{" "}
               /{" "}
-              <code className="bg-background-elevated px-1.5 py-0.5 font-mono text-xs text-foreground">cliente123</code>{" "}
+              <code className="bg-background-elevated px-1.5 py-0.5 font-mono text-xs text-foreground">
+                {DEMO_ACCOUNT_PASSWORD}
+              </code>{" "}
               (ou crie a sua).
             </li>
             <li>
