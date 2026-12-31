@@ -39,13 +39,13 @@ São dois programas Pulumi:
 | | `infra/bootstrap` (a **base**) | `infra/app` (o **ambiente**) |
 |---|---|---|
 | O quê | acesso do GitHub (OIDC), registros de imagem (ECR), segredos gerados, alerta de gasto | rede, load balancer, CloudFront, cluster ECS, 3 serviços, migração |
-| Quem roda | você, **uma vez**, da sua máquina | o workflow `AWS`, a cada "subir" e "derrubar" |
+| Quem roda | você, **uma vez**, no CloudShell | o workflow `AWS`, a cada "subir" e "derrubar" |
 | Cobra por hora? | não | sim (dos créditos), enquanto estiver de pé |
 | Quando derruba | fica | sai inteiro |
 
 ## O que custa (dos créditos)
 
-Valores aproximados em us-east-1, com o ambiente **de pé**:
+Valores aproximados em us-east-2, com o ambiente **de pé**:
 
 | Peça | Por hora |
 |---|---|
@@ -83,26 +83,25 @@ alerta mostra quanto dos créditos está indo embora.
 
 ### 1. Conta da AWS no plano Free
 
-Crie em <https://aws.amazon.com/free> e escolha o **Free plan**. Só tem direito
-quem nunca teve conta na AWS, e cartão e e-mail não podem ter sido usados lá.
+Crie em <https://aws.amazon.com/free>. Só tem direito aos créditos quem nunca
+teve conta na AWS.
 
-- Ative MFA no usuário raiz.
-- Em **IAM → Users**, crie um usuário `admin` com `AdministratorAccess`.
-- Crie uma **access key** para ele. Ela serve só para o passo 4, e você apaga
-  logo depois.
+O cadastro novo da AWS (de outubro de 2026) entra com Google ou GitHub, não
+tem usuário raiz e escolhe **uma** região pelo endereço da conta. Para o
+Brasil é `us-east-2` (Ohio), e por isso o projeto roda lá. As
+[regras do plano grátis](https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html)
+desse cadastro deixam usar tudo o que está aqui (ECS, load balancer,
+CloudFront, ECR, Parameter Store e IAM).
+
+Numa conta do cadastro antigo ou com outra região, troque `us-east-2` em
+`infra/*/Pulumi.yaml` e em `.github/workflows/aws.yml`.
 
 ### 2. Pulumi (onde fica o estado da infraestrutura)
 
 - Crie a conta em <https://app.pulumi.com>, que é gratuita para uma pessoa
   (dá para entrar com o GitHub).
-- Em **Personal access tokens**, gere um token.
-
-Instale a CLI no WSL:
-
-```bash
-curl -fsSL https://get.pulumi.com | sh   # depois abra um terminal novo
-pulumi login                              # cola o token
-```
+- Em **Personal access tokens**, gere um token. Ele vai em dois lugares: no
+  passo 4 e no GitHub (passo 5).
 
 ### 3. Banco do ambiente AWS: projeto Neon próprio
 
@@ -111,7 +110,7 @@ workers das duas plataformas disputariam a mesma outbox, e a cota de compute
 é por projeto.
 
 ```bash
-neon projects create --name dystopia-aws --region-id aws-us-east-1
+neon projects create --name dystopia-aws --region-id aws-us-east-2
 neon connection-string --project-id <id-do-projeto-novo> --database-name neondb --pooled false
 ```
 
@@ -122,20 +121,18 @@ pagamentos saem dela e herdam o modo. O banco de pagamentos e o usuário
 
 ### 4. A base (`infra/bootstrap`)
 
-No seu terminal (não no chat), com a access key do passo 1:
+No console da AWS, abra o **CloudShell** (o terminal no rodapé da página). Ele
+já está logado na conta, então **nenhuma access key é criada**:
 
 ```bash
-cd infra && npm ci && cd bootstrap
-read -rs AWS_ACCESS_KEY_ID && export AWS_ACCESS_KEY_ID          # cola e Enter
-read -rs AWS_SECRET_ACCESS_KEY && export AWS_SECRET_ACCESS_KEY  # cola e Enter
-pulumi stack init aws
-pulumi config set budgetEmail voce@exemplo.com      # quem recebe o alerta de gasto
-pulumi up                                           # confira o plano e confirme
-pulumi stack output deployRoleArn                   # vai para o GitHub (passo 5)
+git clone --depth 1 https://github.com/FlavioVic/dystopia /tmp/dystopia
+bash /tmp/dystopia/infra/bootstrap/cloudshell.sh
 ```
 
-Depois apague a access key no console (IAM → Users → admin → Security
-credentials). Daqui em diante, só o GitHub entra na conta, por OIDC.
+O script instala o Pulumi, pede o token do passo 2 (sem mostrar na tela),
+mostra o que vai criar e espera você confirmar. No fim, imprime o valor de
+`AWS_ROLE_ARN` para o passo 5. Daqui em diante, só o GitHub entra na conta,
+por OIDC.
 
 ### 5. GitHub (Settings → Secrets and variables → Actions)
 
@@ -191,9 +188,8 @@ pulumi cancel --yes      # solta a trava (só precisa do token do Pulumi)
 
 Depois rode de novo a mesma ação. Se o Pulumi reclamar de *pending
 operations* (recurso que estava sendo criado quando o job caiu), ele precisa
-conferir na AWS o que chegou a existir: com uma access key temporária, como no
-passo 4, rode `pulumi refresh --yes` nessa mesma pasta e apague a chave em
-seguida.
+conferir na AWS o que chegou a existir: rode `pulumi refresh --yes` nessa mesma
+pasta, pelo CloudShell (que já está logado na conta).
 
 ## Decisões
 

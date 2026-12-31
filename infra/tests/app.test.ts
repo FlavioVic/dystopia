@@ -15,10 +15,10 @@ const calls: { token: string; inputs: Record<string, any> }[] = [];
 
 pulumi.runtime.setAllConfig(
   {
-    "aws:region": "us-east-1",
-    "dystopia-aws:webImage": "123.dkr.ecr.us-east-1.amazonaws.com/dystopia-web:abc",
-    "dystopia-aws:workerImage": "123.dkr.ecr.us-east-1.amazonaws.com/dystopia-worker:abc",
-    "dystopia-aws:neonOwnerUrl": "postgresql://neondb_owner:senha-do-dono@ep-teste.us-east-1.aws.neon.tech/neondb?sslmode=require",
+    "aws:region": "us-east-2",
+    "dystopia-aws:webImage": "123.dkr.ecr.us-east-2.amazonaws.com/dystopia-web:abc",
+    "dystopia-aws:workerImage": "123.dkr.ecr.us-east-2.amazonaws.com/dystopia-worker:abc",
+    "dystopia-aws:neonOwnerUrl": "postgresql://neondb_owner:senha-do-dono@ep-teste.us-east-2.aws.neon.tech/neondb?sslmode=require",
     "dystopia-aws:rabbitmqUrl": "amqps://usuario:senha@cloudamqp.example/vhost",
     "dystopia-aws:stripePublishableKey": "pk_test_123",
     "dystopia-aws:stripeSecretKey": "sk_test_456",
@@ -58,7 +58,7 @@ pulumi.runtime.setMocks(
       calls.push({ token: args.token, inputs: args.inputs });
       switch (args.token) {
         case "aws:index/getAvailabilityZones:getAvailabilityZones":
-          return { names: ["us-east-1a", "us-east-1b", "us-east-1c"] };
+          return { names: ["us-east-2a", "us-east-2b", "us-east-2c"] };
         case "aws:ec2/getSecurityGroup:getSecurityGroup":
           return { id: "sg-cloudfront-vpc-origins" };
         case "aws:cloudfront/getCachePolicy:getCachePolicy":
