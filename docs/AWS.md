@@ -18,9 +18,10 @@ no ar agora e, se estiver, dá o endereço.
 
 | O quê | Valor |
 |---|---|
-| Subir | [run 53039777822](https://github.com/FlavioVic/dystopia/actions/runs/53039777822): 54 recursos, versão conferida e duas compras pelo endereço público, uma aprovada e uma recusada |
-| Derrubar | [run 53043119822](https://github.com/FlavioVic/dystopia/actions/runs/53043119822): os 54 recursos apagados, nenhum de sobra |
-| Tempo do Pulumi | 16 min para subir e 16 min para derrubar, quase tudo esperando o CloudFront |
+| Subir do zero | [run 53039777822](https://github.com/FlavioVic/dystopia/actions/runs/53039777822): mais de 50 recursos, versão conferida e duas compras pelo endereço público, uma aprovada e uma recusada |
+| Derrubar | [run 53043119822](https://github.com/FlavioVic/dystopia/actions/runs/53043119822): tudo apagado, nenhum recurso de sobra |
+| Subir de novo | [run 53046668901](https://github.com/FlavioVic/dystopia/actions/runs/53046668901): o mesmo ambiente, com os dados de antes e as duas compras de novo |
+| Tempo do Pulumi | 16 min para subir (nas duas vezes) e 16 min para derrubar, quase tudo esperando o CloudFront |
 | Endereço e vídeos da última subida | [release `aws`](https://github.com/FlavioVic/dystopia/releases/tag/aws), publicado pelo próprio workflow |
 | Custo | ~US$ 0,09/h, estimado pela tabela de preços (conta [abaixo](#o-que-gasta-dos-créditos)) |
 
