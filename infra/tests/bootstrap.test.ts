@@ -11,7 +11,7 @@ import * as pulumi from "@pulumi/pulumi";
 type Registered = { type: string; name: string; inputs: Record<string, any> };
 const resources: Registered[] = [];
 
-pulumi.runtime.setAllConfig({ "aws:region": "us-east-1", "dystopia-bootstrap:budgetEmail": "alerta@exemplo.dev" });
+pulumi.runtime.setAllConfig({ "aws:region": "us-east-2", "dystopia-bootstrap:budgetEmail": "alerta@exemplo.dev" });
 pulumi.runtime.setMocks(
   {
     newResource(args) {
@@ -21,7 +21,7 @@ pulumi.runtime.setMocks(
         state: {
           ...args.inputs,
           arn: `arn:aws:mock:${args.type}:${args.name}`,
-          repositoryUrl: `123.dkr.ecr.us-east-1.amazonaws.com/${args.inputs.name}`,
+          repositoryUrl: `123.dkr.ecr.us-east-2.amazonaws.com/${args.inputs.name}`,
           result: "gerado",
           base64: "Z2VyYWRv",
         },
@@ -73,8 +73,8 @@ describe("base da conta: o que o deploy pode", () => {
     const statements = JSON.parse(named("aws:iam/rolePolicy:RolePolicy", "deploy").inputs.policy).Statement;
     const bySid = (sid: string) => statements.find((statement: any) => statement.Sid === sid);
     assert.equal(bySid("RolesDoAmbiente").Resource, "arn:aws:iam::123456789012:role/dystopia-*");
-    assert.equal(bySid("Imagens").Resource, "arn:aws:ecr:us-east-1:123456789012:repository/dystopia-*");
-    assert.equal(bySid("Segredos").Resource, "arn:aws:ssm:us-east-1:123456789012:parameter/dystopia/*");
+    assert.equal(bySid("Imagens").Resource, "arn:aws:ecr:us-east-2:123456789012:repository/dystopia-*");
+    assert.equal(bySid("Segredos").Resource, "arn:aws:ssm:us-east-2:123456789012:parameter/dystopia/*");
     for (const statement of statements.filter((statement: any) => statement.Effect === "Allow")) {
       const actions = [statement.Action].flat();
       assert.ok(!actions.includes("*") && !actions.some((action: string) => action.startsWith("iam:*")), statement.Sid);
@@ -121,8 +121,8 @@ describe("base da conta: o que o deploy pode", () => {
       "ssm:GetParameters",
     ]);
     const bySid = (sid: string) => statements.find((statement: any) => statement.Sid === sid);
-    assert.equal(bySid("LerSegredos").Resource, "arn:aws:ssm:us-east-1:123456789012:parameter/dystopia/*");
-    assert.equal(bySid("PuxarImagem").Resource, "arn:aws:ecr:us-east-1:123456789012:repository/dystopia-*");
+    assert.equal(bySid("LerSegredos").Resource, "arn:aws:ssm:us-east-2:123456789012:parameter/dystopia/*");
+    assert.equal(bySid("PuxarImagem").Resource, "arn:aws:ecr:us-east-2:123456789012:repository/dystopia-*");
   });
 
   it("alerta de gasto sobre o custo bruto (no plano Free o líquido é sempre zero)", () => {
