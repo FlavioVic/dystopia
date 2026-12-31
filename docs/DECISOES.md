@@ -31,6 +31,8 @@ conta sozinho. Os detalhes de funcionamento estão em
 | 22 | [Transições de página com View Transitions nativas](#22-transições-de-página-com-view-transitions-nativas) | React 19, zero biblioteca, sem violar a CSP |
 | 23 | [Prettier sem reformatação em massa](#23-prettier-sem-reformatação-em-massa) | Config calibrada ao código; o diff gigante veio depois, num commit isolado (#71) |
 | 24 | [Estorno como saga, conciliação por extrato](#24-estorno-como-saga-conciliação-por-extrato) | O dinheiro volta de verdade, por mensagem; a loja confere pagamentos sem ler o banco dele |
+| 25 | [AWS sem Fargate Spot](#25-aws-sem-fargate-spot) | A economia é de centavos; a queda seria no meio da demonstração |
+| 26 | [Health check sem banco](#26-health-check-sem-banco) | Reiniciar o web não conserta o banco |
 
 ---
 
@@ -408,17 +410,19 @@ atual, e o motivo do cancelamento tirado da saga).
 
 **Problema.** A Vercel é ótima para o Next, mas esconde a infraestrutura. Por
 isso faltava mostrar a mesma aplicação numa arquitetura de containers
-descrita em código, sem gastar nada.
+descrita em código, sem sair dos créditos da conta.
 
 **Decisão.** Um segundo ambiente na AWS, em Pulumi (TypeScript, `infra/`), que
 sobe e desce pelo GitHub Actions com OIDC (nenhuma chave da AWS no GitHub):
 
-- web, worker e payments como serviços do ECS Fargate (os workers em Spot),
-  atrás de CloudFront e de um load balancer **interno**, que o CloudFront
-  alcança pela rede da AWS (VPC origin) e ninguém alcança pela internet;
-- banco no Neon e fila no CloudAMQP: o modelo híbrido, porque RDS e Amazon MQ
-  gastariam os créditos sozinhos;
-- a migração roda dentro do `pulumi up`, antes dos serviços.
+- web, worker e payments como serviços do ECS Fargate. O web fica atrás do
+  CloudFront e de um load balancer **interno**, que o CloudFront alcança pela
+  rede da AWS (VPC origin) e ninguém alcança pela internet;
+- banco no Neon e fila no CloudAMQP: já existem e são gratuitos. Na AWS, o
+  caro seria o broker gerenciado (Amazon MQ);
+- a migração roda dentro do `pulumi up`, antes dos serviços;
+- depois de subir, o workflow confere a versão no ar e compra pelo endereço
+  público. Toda noite, derruba o que ficou ligado.
 
 Detalhes, custo e passo a passo em [`AWS.md`](AWS.md).
 
@@ -429,10 +433,11 @@ Detalhes, custo e passo a passo em [`AWS.md`](AWS.md).
 - *Terraform*: equivalente. O Pulumi deixa a infra na mesma linguagem do app
   e permite testar o programa com mocks.
 
-**Preço.** Só é de graça numa conta no plano Free (créditos, 6 meses). O normal
-é subir para mostrar e derrubar depois. Fotos do painel ficam no disco da
-tarefa, e o trecho do CloudFront até o load balancer é HTTP até haver domínio
-próprio.
+**Preço.** Não é cobrado enquanto a conta estiver no plano Free: usa os créditos,
+que valem 6 meses. O normal é subir para mostrar e derrubar depois. A fila é a
+mesma instância da produção, separada só pelo prefixo: se ela cair, as duas
+param. Fotos do painel ficam no disco da tarefa, e o trecho do CloudFront até o
+load balancer é HTTP até haver domínio próprio.
 
 ## 18. Limite de login por conta, com aparelho conhecido
 
@@ -723,6 +728,41 @@ pagamentos (decisão 6).
 apagados com a conta — sem isso, toda conta excluída com pedido pago seria
 divergência para sempre), uma mensagem nova no contrato e o atraso de até uma
 hora para uma divergência aparecer.
+
+## 25. AWS sem Fargate Spot
+
+**Problema.** O Fargate Spot roda a tarefa em capacidade que sobrou na AWS, até
+~70% mais barata, e a AWS pode tomá-la de volta com 2 minutos de aviso. Os dois
+workers do ambiente AWS (decisão 17) usavam Spot.
+
+**Decisão.** Fargate normal nos três serviços. Pelos preços de
+[`AWS.md`](AWS.md#o-que-gasta-dos-créditos), o Spot economizaria pouco mais de 1
+centavo de dólar por hora nos dois workers somados. O ambiente fica ligado por
+algumas horas, para mostrar.
+
+**Alternativas.**
+- *Spot nos workers*: nenhuma mensagem se perderia (sem `ack`, ela volta para a
+  fila), mas o pedido ficaria em "processando" até outra tarefa subir, na frente
+  de quem está assistindo. Valeria com o ambiente ligado direto.
+
+**Preço.** ~US$ 0,085 por hora em vez de ~US$ 0,07 (estimativas).
+
+## 26. Health check sem banco
+
+**Problema.** O load balancer pergunta ao web, a cada 30 segundos, se ele está
+bem, e o ECS troca a tarefa que responde mal. Se a resposta depender do banco,
+uma queda do Neon faz o ECS trocar uma tarefa boa por outra igual, sem parar.
+
+**Decisão.** `/api/health` diz só que o processo está de pé e qual commit ele
+roda. Não consulta banco nem fila. Se a loja funciona de verdade, quem confere é
+o workflow, uma vez, depois de subir: versão no ar, catálogo e duas compras.
+
+**Alternativas.**
+- *Checar uma página que lê o banco*: pega mais defeitos, mas reinicia o que não
+  está quebrado.
+
+**Preço.** Com o banco fora, o load balancer segue dizendo que está tudo bem.
+Quem avisa são os alarmes de resposta 5xx e de erro no log.
 
 ## Perguntas prováveis
 
