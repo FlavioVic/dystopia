@@ -63,7 +63,7 @@ describe("derrubar", () => {
     const pasta = mkdtempSync(path.join(tmpdir(), "derrubar-"));
     const registro = path.join(pasta, "chamadas");
     const programas = {
-      pulumi: `echo "pulumi $*" >> "${registro}"; [ "$(grep -c '^pulumi' "${registro}")" -gt ${falhas} ]`,
+      pulumi: `echo "pulumi $*" >> "${registro}"; [ "$(grep -c '^pulumi destroy' "${registro}")" -gt ${falhas} ]`,
       aws: `echo "aws $*" >> "${registro}"; case "$*" in *describe*) echo "sg-1 sg-2";; esac`,
     };
     for (const [nome, corpo] of Object.entries(programas)) {
@@ -78,6 +78,12 @@ describe("derrubar", () => {
     const { env, chamadas } = ambiente(0);
     assert.equal((await run("derrubar.sh", [], env)).status, 0);
     assert.doesNotMatch(chamadas(), /^aws/m);
+  });
+
+  it("solta a trava que um job cortado deixou, antes de derrubar", async () => {
+    const { env, chamadas } = ambiente(0);
+    await run("derrubar.sh", [], env);
+    assert.match(chamadas(), /^pulumi cancel --yes\npulumi destroy --yes/);
   });
 
   it("travou na rede: apaga o que o CloudFront deixou e tenta de novo", async () => {
