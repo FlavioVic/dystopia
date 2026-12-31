@@ -310,3 +310,35 @@ jobs:
           if-no-files-found: ignore
 
       - run: echo "- **Compra de teste:** aprovada e recusada, pelo endereço público (vídeo nos artefatos)" >> "$GITHUB_STEP_SUMMARY"
+
+  publicar:
+    name: publicar o endereço e o vídeo
+    needs: [ambiente, compra]
+    # O artefato do run expira em 90 dias e só baixa quem tem conta no GitHub.
+    # O release fica, e a página /aws do site lê o endereço dele. Job separado
+    # porque é o único que escreve no repositório.
+    if: ${{ !cancelled() && needs.compra.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      URL: ${{ needs.ambiente.outputs.url }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: compra-na-aws-${{ github.run_id }}
+          path: compra
+
+      - name: Release "aws"
+        run: |
+          echo "$URL" > endereco.txt
+          # Uma pasta por teste. O Playwright corta o meio do nome: vale o fim.
+          cp "$(find compra -path '*confirma-desktop*' -name '*.webm' | head -1)" compra-aprovada.webm
+          cp "$(find compra -path '*cancelado-desktop*' -name '*.webm' | head -1)" compra-recusada.webm
+          gh release view aws >/dev/null 2>&1 || gh release create aws --target "$GITHUB_SHA" --latest=false \
+            --title "Loja na AWS" \
+            --notes "Endereço e vídeos da última subida do ambiente AWS, trocados a cada uma. Ver docs/AWS.md."
+          gh release upload aws endereco.txt compra-aprovada.webm compra-recusada.webm --clobber
