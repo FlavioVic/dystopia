@@ -51,12 +51,13 @@ elif [[ "$fila" == mqtt* || "$fila" == http* ]]; then
   erro $nome "é outro endereço do CloudAMQP: use o AMQP URL"
 elif [[ "$fila" != amqps://* ]]; then
   erro $nome "não começa com amqps (tem ${#fila} caracteres): parece só um pedaço, como a senha ou o host"
-elif ! [[ "$fila" =~ ^amqps://[^:/@]+:([^@/]+)@([A-Za-z0-9.-]+)(:[0-9]+)?(/.*)?$ ]]; then
+elif ! [[ "$fila" =~ ^amqps://[^:/@]+:([^@/]+)@[A-Za-z0-9.-]+(:[0-9]+)?(/.*)?$ ]]; then
   erro $nome "começa certo, mas falta usuário, senha ou host"
-elif [[ "${BASH_REMATCH[1]}" =~ ^[*•]+$ ]]; then
-  erro $nome "a senha veio escondida (****)"
-elif [[ ! "${BASH_REMATCH[4]}" =~ ^/.+ ]]; then
-  erro $nome "falta o final, a barra e o vhost depois do host"
+else
+  senha="${BASH_REMATCH[1]}"
+  vhost="${BASH_REMATCH[3]:-}"
+  if [[ "$senha" =~ ^[*•]+$ ]]; then erro $nome "a senha veio escondida (****)"; fi
+  if [ "${#vhost}" -lt 2 ]; then erro $nome "falta o final, a barra e o vhost depois do host"; fi
 fi
 
 if [[ "${PULUMI_ACCESS_TOKEN:-}" != pul-* ]]; then
