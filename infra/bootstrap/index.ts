@@ -14,7 +14,7 @@ import * as random from "@pulumi/random";
  * - segredos gerados (senha do papel do app no banco, chave do MFA, senha do
  *   admin do seed): se morassem no ambiente, cada "subir" geraria outros e o
  *   banco (que fica) deixaria de abrir;
- * - alerta de gasto por e-mail.
+ * - alerta de gasto e tópico dos alarmes, por e-mail.
  */
 
 const config = new pulumi.Config();
@@ -40,7 +40,8 @@ const github = new aws.iam.OpenIdConnectProvider("github", {
 const deployRole = new aws.iam.Role("deploy", {
   name: "dystopia-github-deploy",
   description: "Deploy do ambiente AWS pelo GitHub Actions (so a main do repositorio)",
-  maxSessionDuration: 3600,
+  // Subir ou derrubar espera o CloudFront: pode passar de 1 h.
+  maxSessionDuration: 7200,
   assumeRolePolicy: pulumi.jsonStringify({
     Version: "2012-10-17",
     Statement: [
@@ -99,6 +100,14 @@ const workloadBoundary = new aws.iam.Policy("workload-boundary", {
         Resource: arn("logs", "log-group:/dystopia/*"),
       },
       { Sid: "LerSegredos", Effect: "Allow", Action: "ssm:GetParameters", Resource: arn("ssm", "parameter/dystopia/*") },
+      {
+        // SecureString é cifrado com a chave aws/ssm: decifrar, só por dentro do SSM.
+        Sid: "DecifrarSegredos",
+        Effect: "Allow",
+        Action: "kms:Decrypt",
+        Resource: "*",
+        Condition: { StringEquals: { "kms:ViaService": `ssm.${region}.amazonaws.com` } },
+      },
     ],
   }),
 });
@@ -151,6 +160,22 @@ new aws.iam.RolePolicy("deploy", {
         Action: ["ecs:*", "elasticloadbalancing:*", "cloudfront:*", "logs:*"],
         Resource: "*",
       },
+      {
+        Sid: "AlarmesEPainel",
+        Effect: "Allow",
+        Action: [
+          "cloudwatch:PutMetricAlarm",
+          "cloudwatch:DeleteAlarms",
+          "cloudwatch:ListTagsForResource",
+          "cloudwatch:TagResource",
+          "cloudwatch:UntagResource",
+          "cloudwatch:PutDashboard",
+          "cloudwatch:GetDashboard",
+          "cloudwatch:DeleteDashboards",
+        ],
+        Resource: [arn("cloudwatch", "alarm:dystopia-*"), arn("cloudwatch", "dashboard/dystopia-*", "")],
+      },
+      { Sid: "LerAlarmes", Effect: "Allow", Action: "cloudwatch:DescribeAlarms", Resource: "*" },
       {
         // Montar e enviar as imagens: só para os repositórios do projeto.
         Sid: "Imagens",
@@ -282,6 +307,15 @@ const mfaKey = new random.RandomBytes("mfa-encryption-key", { length: 32 });
 /** Senha do admin criado pelo seed do ambiente AWS (veja com `pulumi stack output --show-secrets`). */
 const adminPassword = new random.RandomPassword("seed-admin-password", { length: 24, special: false });
 
+// ---------------------------------------------------------------- alarmes por e-mail
+
+// Na base, e não no ambiente: a inscrição pede um clique no e-mail, e assim é
+// um clique só, e não um a cada "subir".
+const alertsTopic = new aws.sns.Topic("alerts", { name: "dystopia-alertas" });
+if (budgetEmail) {
+  new aws.sns.TopicSubscription("alerts-email", { topic: alertsTopic.arn, protocol: "email", endpoint: budgetEmail });
+}
+
 // ---------------------------------------------------------------- alerta de gasto
 
 // Custo BRUTO, antes dos créditos: no plano Free a conta não cobra, então o
@@ -307,6 +341,7 @@ if (budgetEmail) {
 
 export const deployRoleArn = deployRole.arn;
 export const workloadBoundaryArn = workloadBoundary.arn;
+export const alertsTopicArn = alertsTopic.arn;
 export const webRepositoryUrl = webRepository.repositoryUrl;
 export const workerRepositoryUrl = workerRepository.repositoryUrl;
 export const appDbPassword = pulumi.secret(appPassword.result);
