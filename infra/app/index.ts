@@ -14,7 +14,7 @@ import * as pulumi from "@pulumi/pulumi";
  *
  *   navegador → CloudFront (HTTPS) ⇢ VPC origin (rede privada da AWS)
  *            → load balancer INTERNO, em sub-rede privada → web (Fargate)
- *   worker e payments (Fargate Spot) consomem a fila; os três falam com o
+ *   worker e payments (Fargate) consomem a fila; os três falam com o
  *   Neon e o CloudAMQP pela internet (sem NAT: tarefa com IP público e
  *   nenhuma porta aberta para fora).
  */
@@ -32,6 +32,8 @@ const stripePublishableKey = config.get("stripePublishableKey");
 const stripeSecretKey = config.getSecret("stripeSecretKey");
 /** Popular o banco (apaga e recria os dados): só no primeiro "subir". */
 const seed = config.getBoolean("seed") ?? false;
+/** Commit da imagem: o /api/health responde com ele, e o deploy confere. */
+const version = config.require("version");
 
 // Segredos gerados pela base: sobrevivem ao "derrubar", como o banco.
 const base = new pulumi.StackReference(
@@ -42,6 +44,8 @@ const mfaEncryptionKey = base.requireOutput("mfaEncryptionKey") as pulumi.Output
 const seedAdminPassword = base.requireOutput("seedAdminPassword") as pulumi.Output<string>;
 // Teto de permissão: o deploy só consegue criar role que o carregue.
 const workloadBoundary = base.requireOutput("workloadBoundaryArn") as pulumi.Output<string>;
+// Tópico de e-mail dos alarmes: mora na base para a inscrição ser confirmada uma vez só.
+const alertsTopic = base.requireOutput("alertsTopicArn") as pulumi.Output<string>;
 
 // ---------------------------------------------------------------- bancos
 
@@ -166,10 +170,6 @@ const cluster = new aws.ecs.Cluster("cluster", {
   // Container Insights cobra à parte; os logs vão para o CloudWatch.
   settings: [{ name: "containerInsights", value: "disabled" }],
 });
-const capacity = new aws.ecs.ClusterCapacityProviders("capacity", {
-  clusterName: cluster.name,
-  capacityProviders: ["FARGATE", "FARGATE_SPOT"],
-});
 
 const ecsTasks = JSON.stringify({
   Version: "2012-10-17",
@@ -182,7 +182,7 @@ const executionRole = new aws.iam.Role("execution", {
   assumeRolePolicy: ecsTasks,
   permissionsBoundary: workloadBoundary,
 });
-new aws.iam.RolePolicyAttachment("execution-ecs", {
+const executionEcs = new aws.iam.RolePolicyAttachment("execution-ecs", {
   role: executionRole.name,
   policyArn: "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy",
 });
@@ -243,7 +243,7 @@ function taskDefinition(container: Container, size: { cpu: number; memory: numbe
         logDriver: "awslogs",
         options: { "awslogs-group": logs.name, "awslogs-region": region, "awslogs-stream-prefix": container.name },
       },
-      // SIGTERM (deploy, interrupção do Spot): o worker termina o que pegou.
+      // SIGTERM (deploy): o worker termina o que pegou.
       stopTimeout: 30,
     },
   ]);
@@ -261,7 +261,8 @@ function taskDefinition(container: Container, size: { cpu: number; memory: numbe
       taskRoleArn: taskRole.arn,
       containerDefinitions: definition,
     },
-    { dependsOn: [executionSecrets] },
+    // Sem as duas permissões a tarefa não puxa a imagem nem lê os segredos.
+    { dependsOn: [executionSecrets, executionEcs] },
   );
 }
 
@@ -335,7 +336,7 @@ function runOnce(name: string, definition: aws.ecs.TaskDefinition, dependsOn: pu
   );
 }
 
-const migration = runOnce("migration", migrate, [capacity, internet, ...routeAssociations]);
+const migration = runOnce("migration", migrate, [cluster, logs, internet, ...routeAssociations]);
 const seeding = seed ? runOnce("seeding", seedTask, [migration]) : undefined;
 const ready = seeding ? [migration, seeding] : [migration];
 
@@ -362,8 +363,9 @@ const targets = new aws.lb.TargetGroup("web", {
   targetType: "ip",
   vpcId: vpc.id,
   deregistrationDelay: 30,
-  // Pronto = responde uma página que consulta o banco (como no compose).
-  healthCheck: { path: "/produtos", matcher: "200", interval: 30, timeout: 10, healthyThreshold: 2, unhealthyThreshold: 5 },
+  // Só o processo web: com o banco fora, trocar a tarefa não resolve nada. Se
+  // a loja funciona de verdade, quem confere é a compra de teste do workflow.
+  healthCheck: { path: "/api/health", matcher: "200", interval: 30, timeout: 10, healthyThreshold: 2, unhealthyThreshold: 5 },
 });
 const listener = new aws.lb.Listener("http", {
   loadBalancerArn: loadBalancer.arn,
@@ -375,6 +377,8 @@ const listener = new aws.lb.Listener("http", {
 // CloudFront → load balancer pela rede privada da AWS (VPC origin), sem
 // passar pela internet. Sem custo adicional.
 const vpcOrigin = new aws.cloudfront.VpcOrigin("web", {
+  // A AWS fala em até 15 min, o mesmo que o provider espera por padrão.
+  timeouts: { create: "30m", update: "30m", delete: "30m" },
   vpcOriginEndpointConfig: {
     name: "dystopia-web",
     arn: loadBalancer.arn,
@@ -473,6 +477,9 @@ const web = taskDefinition(
     environment: {
       ...appEnvironment,
       SITE_URL: siteUrl,
+      APP_VERSION: version,
+      // O Fargate pode trocar o HOSTNAME da imagem: o Next escuta neste.
+      HOSTNAME: "0.0.0.0",
       // IP do cliente para o limite de tentativas: o que o CloudFront escreveu.
       TRUST_PROXY_HEADERS: "cloudfront",
       // Fotos enviadas pelo painel: disco da tarefa (some num novo deploy).
@@ -514,14 +521,13 @@ const network = (security: aws.ec2.SecurityGroup) => ({
 });
 const rollback = { enable: true, rollback: true };
 
-new aws.ecs.Service(
+const webService = new aws.ecs.Service(
   "web",
   {
     name: "web",
     cluster: cluster.arn,
     taskDefinition: web.arn,
     desiredCount: 1,
-    // O site fica em Fargate normal: o Spot pode ser interrompido.
     launchType: "FARGATE",
     networkConfiguration: network(webSecurity),
     loadBalancers: [{ targetGroupArn: targets.arn, containerName: "web", containerPort: 3000 }],
@@ -532,28 +538,162 @@ new aws.ecs.Service(
   { dependsOn: [listener, ...ready] },
 );
 
-// Workers em Fargate Spot (~70% mais barato): se a AWS interromper, o broker
-// reentrega o que não teve ack e o ECS sobe outra tarefa.
-const spot = [{ capacityProvider: "FARGATE_SPOT", weight: 1 }];
-for (const [name, definition] of [
-  ["worker", worker],
-  ["payments", payments],
-] as const) {
-  new aws.ecs.Service(
-    name,
-    {
+// Fargate normal também nos workers: o Spot economizaria pouco mais de 1 centavo
+// de dólar por hora e pode cair no meio de uma demonstração.
+const workerServices = (
+  [
+    ["worker", worker],
+    ["payments", payments],
+  ] as const
+).map(
+  ([name, definition]) =>
+    new aws.ecs.Service(
       name,
-      cluster: cluster.arn,
-      taskDefinition: definition.arn,
-      desiredCount: 1,
-      capacityProviderStrategies: spot,
-      networkConfiguration: network(workerSecurity),
-      deploymentCircuitBreaker: rollback,
-      waitForSteadyState: true,
+      {
+        name,
+        cluster: cluster.arn,
+        taskDefinition: definition.arn,
+        desiredCount: 1,
+        launchType: "FARGATE",
+        networkConfiguration: network(workerSecurity),
+        deploymentCircuitBreaker: rollback,
+        waitForSteadyState: true,
+      },
+      { dependsOn: [...ready] },
+    ),
+);
+
+// ---------------------------------------------------------------- alarmes e painel
+
+// Quebrou de madrugada, chega e-mail. São 5 alarmes, 1 métrica própria e 1
+// painel: cabe na camada gratuita do CloudWatch (10, 10 e 3). Nascem depois dos
+// serviços, para a subida não disparar alarme.
+const running = { dependsOn: [webService, ...workerServices] };
+const errorMetric = { namespace: "Dystopia", name: "ErrosNoLog" };
+new aws.cloudwatch.LogMetricFilter("errors", {
+  logGroupName: logs.name,
+  // O logger do app escreve JSON com `level` (src/lib/logger.ts).
+  pattern: '{ $.level = "error" }',
+  metricTransformation: { ...errorMetric, value: "1" },
+});
+
+const albMetric = { LoadBalancer: loadBalancer.arnSuffix };
+const targetMetric = { ...albMetric, TargetGroup: targets.arnSuffix };
+// Só o disparo: com aviso de "voltou ao normal", cada subida mandaria 5 e-mails.
+const notify = { alarmActions: [alertsTopic] };
+
+new aws.cloudwatch.MetricAlarm(
+  "site-down",
+  {
+    name: "dystopia-site-fora-do-ar",
+    alarmDescription: "Nenhuma tarefa web saudável no load balancer há 3 minutos.",
+    namespace: "AWS/ApplicationELB",
+    metricName: "HealthyHostCount",
+    dimensions: targetMetric,
+    statistic: "Minimum",
+    period: 60,
+    evaluationPeriods: 3,
+    comparisonOperator: "LessThanThreshold",
+    threshold: 1,
+    treatMissingData: "breaching",
+    ...notify,
+  },
+  running,
+);
+new aws.cloudwatch.MetricAlarm(
+  "site-errors",
+  {
+    name: "dystopia-site-com-erro",
+    alarmDescription: "5 ou mais respostas 5xx do app em 5 minutos.",
+    namespace: "AWS/ApplicationELB",
+    metricName: "HTTPCode_Target_5XX_Count",
+    dimensions: albMetric,
+    statistic: "Sum",
+    period: 300,
+    evaluationPeriods: 1,
+    comparisonOperator: "GreaterThanOrEqualToThreshold",
+    threshold: 5,
+    treatMissingData: "notBreaching",
+    ...notify,
+  },
+  running,
+);
+new aws.cloudwatch.MetricAlarm(
+  "log-errors",
+  {
+    name: "dystopia-erro-no-log",
+    alarmDescription: "Erro registrado pelo app (inclui saga parada e mensagem que esgotou as tentativas).",
+    namespace: errorMetric.namespace,
+    metricName: errorMetric.name,
+    statistic: "Sum",
+    period: 300,
+    evaluationPeriods: 1,
+    comparisonOperator: "GreaterThanOrEqualToThreshold",
+    threshold: 1,
+    treatMissingData: "notBreaching",
+    ...notify,
+  },
+  running,
+);
+// Os workers não têm load balancer: tarefa de pé manda CPU todo minuto, e a
+// falta do dado é o sinal de que ela parou.
+for (const name of ["worker", "payments"]) {
+  new aws.cloudwatch.MetricAlarm(
+    `${name}-down`,
+    {
+      name: `dystopia-${name}-parado`,
+      alarmDescription: `O serviço ${name} não manda sinal há 5 minutos: a fila dele não anda.`,
+      namespace: "AWS/ECS",
+      metricName: "CPUUtilization",
+      dimensions: { ClusterName: cluster.name, ServiceName: name },
+      statistic: "SampleCount",
+      period: 60,
+      evaluationPeriods: 5,
+      comparisonOperator: "LessThanThreshold",
+      threshold: 1,
+      treatMissingData: "breaching",
+      ...notify,
     },
-    { dependsOn: [capacity, ...ready] },
+    running,
   );
 }
+
+const widget = (title: string, x: number, y: number, metrics: unknown[], options: Record<string, unknown> = {}) => ({
+  type: "metric",
+  x,
+  y,
+  width: 12,
+  height: 6,
+  properties: { title, region, period: 60, stat: "Sum", metrics, ...options },
+});
+new aws.cloudwatch.Dashboard("dashboard", {
+  dashboardName: "dystopia-aws",
+  dashboardBody: pulumi.all([loadBalancer.arnSuffix, targets.arnSuffix]).apply(([alb, target]) => {
+    const elb = (metric: string, options: Record<string, unknown> = {}) => [
+      "AWS/ApplicationELB",
+      metric,
+      "LoadBalancer",
+      alb,
+      "TargetGroup",
+      target,
+      options,
+    ];
+    const ecs = (metric: string) =>
+      ["web", "worker", "payments"].map((name) => ["AWS/ECS", metric, "ClusterName", "dystopia", "ServiceName", name]);
+    return JSON.stringify({
+      widgets: [
+        widget("Requisições e erros 5xx", 0, 0, [elb("RequestCount"), elb("HTTPCode_Target_5XX_Count")]),
+        widget("Tempo de resposta (s)", 12, 0, [
+          elb("TargetResponseTime", { stat: "p50", label: "metade" }),
+          elb("TargetResponseTime", { stat: "p95", label: "95%" }),
+        ]),
+        widget("CPU (%)", 0, 6, ecs("CPUUtilization"), { stat: "Average" }),
+        widget("Memória (%)", 12, 6, ecs("MemoryUtilization"), { stat: "Average" }),
+        widget("Erros no log", 0, 12, [[errorMetric.namespace, errorMetric.name]]),
+      ],
+    });
+  }),
+});
 
 export const url = siteUrl;
 export const loadBalancerDns = loadBalancer.dnsName;

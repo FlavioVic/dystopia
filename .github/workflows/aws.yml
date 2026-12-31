@@ -1,9 +1,10 @@
-# Ambiente AWS (Pulumi): sobe ou derruba o 2º ambiente — a produção é a
-# Vercel. Disparo manual: Actions → AWS → Run workflow. Ver docs/AWS.md.
+# Ambiente AWS (Pulumi): sobe, volta de versão ou derruba o 2º ambiente — a
+# produção é a Vercel. Disparo manual: Actions → AWS → Run workflow. Toda noite
+# derruba sozinho, para ninguém esquecer ligado. Ver docs/AWS.md.
 #
 # Nenhuma chave da AWS fica guardada no GitHub: o job pede um token OIDC ao
 # GitHub e assume a role criada pela base (infra/bootstrap), que só aceita a
-# `main` deste repositório.
+# `main` deste repositório. E a `main` só recebe commit com a CI verde.
 #
 # Actions de terceiros presas pelo hash do commit (com a versão no
 # comentário): elas rodam com a credencial da AWS, e uma tag pode ser movida
@@ -23,10 +24,18 @@ on:
         description: "popular o banco (APAGA e recria os dados do ambiente AWS) — só no primeiro subir"
         type: boolean
         default: false
+      versao:
+        description: "voltar para uma versão anterior: o commit completo (vazio = o último da main)"
+        type: string
+        default: ""
+  schedule:
+    # 00:17 em Brasília: derruba o que tiver ficado de pé.
+    - cron: "17 3 * * *"
 
+# O token que assume a role da AWS (id-token) só nos dois jobs que falam com
+# ela: a compra de teste instala as dependências da loja e não precisa dele.
 permissions:
   contents: read
-  id-token: write
 
 # Um de cada vez: subir e derrubar juntos brigariam pelo mesmo estado.
 concurrency:
@@ -35,7 +44,12 @@ concurrency:
 
 env:
   AWS_REGION: us-east-2
-  PULUMI_STACK: aws
+  # Não pode se chamar PULUMI_STACK: o Pulumi lê essa variável, e com o nome
+  # curto o `pulumi config set` não acha a stack da organização.
+  AMBIENTE: aws
+  ACAO: ${{ inputs.acao || 'derrubar' }}
+  # O commit que vai ao ar: o pedido (volta de versão) ou o da main.
+  VERSAO: ${{ inputs.versao || github.sha }}
 
 jobs:
   segredos:
@@ -48,6 +62,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Versão pedida
+        env:
+          POPULAR: ${{ inputs.popular }}
+          PEDIDA: ${{ inputs.versao }}
+        run: |
+          if ! [[ "$VERSAO" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::versao precisa ser o commit completo, com 40 caracteres."
+            exit 1
+          fi
+          if [ -n "$PEDIDA" ] && [ "$POPULAR" = "true" ]; then
+            echo "::error::voltar de versão não popula o banco: desmarque \"popular\"."
+            exit 1
+          fi
+
       - name: Banco, fila e Pulumi
         env:
           NEON_OWNER_URL: ${{ secrets.AWS_NEON_OWNER_URL }}
@@ -58,13 +86,17 @@ jobs:
   imagens:
     name: imagem ${{ matrix.imagem }} (ARM)
     needs: segredos
-    if: inputs.acao == 'subir'
+    # Volta de versão usa a imagem que já está no ECR.
+    if: inputs.acao == 'subir' && inputs.versao == ''
     # Runner ARM nativo (de graça em repositório público): as tarefas rodam
     # em Graviton, e buildar sem emulação é bem mais rápido.
     runs-on: ubuntu-24.04-arm
     # Build com cache: ~5–10 min. Cancelar aqui não deixa nada pela metade
     # (no máximo uma imagem a mais no ECR).
     timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       matrix:
         imagem: [web, worker]
@@ -75,6 +107,7 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
 
       - id: ecr
         uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
@@ -87,26 +120,37 @@ jobs:
           file: docker/Dockerfile.${{ matrix.imagem }}
           platforms: linux/arm64
           push: true
+          # O atestado contaria como imagem no ECR, que guarda só as 3 últimas.
+          provenance: false
           tags: ${{ steps.ecr.outputs.registry }}/dystopia-${{ matrix.imagem }}:${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.imagem }}
           cache-to: type=gha,mode=max,scope=${{ matrix.imagem }}
 
   ambiente:
-    name: ${{ inputs.acao }} o ambiente
-    needs: imagens
-    # Derrubar não constrói imagem: o job de cima fica "skipped".
-    if: ${{ !cancelled() && (needs.imagens.result == 'success' || inputs.acao == 'derrubar') }}
+    name: ${{ inputs.acao || 'derrubar' }} o ambiente
+    needs: [segredos, imagens]
+    # Derrubar não confere segredo nem constrói imagem, e volta de versão não
+    # constrói: esses jobs ficam "skipped".
+    if: >-
+      ${{ !cancelled() && (inputs.acao != 'subir' || (needs.segredos.result == 'success' &&
+      (needs.imagens.result == 'success' || inputs.versao != ''))) }}
     runs-on: ubuntu-latest
     # Generoso de propósito: só o CloudFront leva ~15 min para propagar ao
     # subir e outro tanto para desligar ao derrubar. Um job cortado no meio do
     # `pulumi up`/`destroy` deixa a stack TRAVADA (lock no estado) e operações
     # pendentes: destrave com `pulumi cancel` (docs/AWS.md › "Job cancelado").
-    timeout-minutes: 90
+    timeout-minutes: 110
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      url: ${{ steps.subir.outputs.url }}
     defaults:
       run:
         working-directory: infra/app
     env:
       PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+      PULUMI_SKIP_UPDATE_CHECK: "true"
     steps:
       - uses: actions/checkout@v7
 
@@ -120,11 +164,6 @@ jobs:
       - name: Dependências do Pulumi
         working-directory: infra
         run: npm ci
-
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
-        with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
 
       - name: Versão da CLI do Pulumi
         id: pulumi
@@ -146,8 +185,31 @@ jobs:
         with:
           pulumi-version: ${{ steps.pulumi.outputs.versao }}
 
+      - name: Tem algo de pé?
+        id: estado
+        run: |
+          pulumi stack select "$AMBIENTE" --create
+          recursos=$(pulumi stack export | node -e '
+            let texto = "";
+            process.stdin.on("data", (parte) => (texto += parte)).on("end", () => {
+              const recursos = JSON.parse(texto).deployment?.resources ?? [];
+              console.log(recursos.filter((recurso) => recurso.custom && !recurso.type.startsWith("pulumi:")).length);
+            });')
+          echo "$recursos recursos de pé"
+          echo "recursos=$recursos" >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        if: env.ACAO == 'subir' || steps.estado.outputs.recursos != '0'
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 7200
+          # O log deste repositório é público: o número da conta sai como ***.
+          mask-aws-account-id: true
+
       - name: Subir
-        if: inputs.acao == 'subir'
+        id: subir
+        if: env.ACAO == 'subir'
         env:
           NEON_OWNER_URL: ${{ secrets.AWS_NEON_OWNER_URL }}
           RABBITMQ_URL: ${{ secrets.AWS_RABBITMQ_URL }}
@@ -155,14 +217,17 @@ jobs:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           POPULAR: ${{ inputs.popular }}
         run: |
-          for name in NEON_OWNER_URL RABBITMQ_URL PULUMI_ACCESS_TOKEN; do
-            if [ -z "${!name}" ]; then echo "::error::falta o secret do $name (ver docs/AWS.md)"; exit 1; fi
-          done
           registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.${AWS_REGION}.amazonaws.com"
+          for imagem in web worker; do
+            if ! aws ecr describe-images --repository-name "dystopia-$imagem" --image-ids "imageTag=$VERSAO" >/dev/null 2>&1; then
+              echo "::error::a imagem $imagem do commit ${VERSAO:0:7} não está no ECR, que guarda só as 3 últimas."
+              exit 1
+            fi
+          done
 
-          pulumi stack select "$PULUMI_STACK" --create
-          pulumi config set webImage "$registry/dystopia-web:$GITHUB_SHA"
-          pulumi config set workerImage "$registry/dystopia-worker:$GITHUB_SHA"
+          pulumi config set webImage "$registry/dystopia-web:$VERSAO"
+          pulumi config set workerImage "$registry/dystopia-worker:$VERSAO"
+          pulumi config set version "$VERSAO"
           # Segredo pela entrada padrão, nunca como argumento de linha de comando.
           # Sem o espaço ou a linha em branco que vêm ao colar no GitHub (no
           # meio não tem: o job "conferir os segredos" recusa).
@@ -172,19 +237,76 @@ jobs:
           if [ -n "$STRIPE_SECRET_KEY" ]; then printf %s "$STRIPE_SECRET_KEY" | pulumi config set --secret stripeSecretKey; fi
           pulumi config set seed "$POPULAR"
 
+          inicio=$SECONDS
           pulumi up --yes --diff
 
+          url=$(pulumi stack output url)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
           {
             echo "### Ambiente AWS no ar"
             echo
-            echo "$(pulumi stack output url)"
+            echo "- **Endereço:** $url"
+            echo "- **Versão:** \`${VERSAO:0:7}\`"
+            echo "- **Tempo do \`pulumi up\`:** $(((SECONDS - inicio) / 60)) min"
             echo
-            echo "Derrube quando terminar: Actions → AWS → Run workflow → derrubar."
+            echo "Derruba sozinho à meia-noite. Antes disso: Actions → AWS → Run workflow → derrubar."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Derrubar
-        if: inputs.acao == 'derrubar'
+        if: env.ACAO == 'derrubar'
+        env:
+          RECURSOS: ${{ steps.estado.outputs.recursos }}
         run: |
-          pulumi stack select "$PULUMI_STACK"
-          pulumi destroy --yes
-          echo "### Ambiente AWS derrubado (a base e as imagens ficam)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RECURSOS" = "0" ]; then
+            echo "Nada de pé: nada a derrubar." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          inicio=$SECONDS
+          bash scripts/derrubar.sh
+          {
+            echo "### Ambiente AWS derrubado"
+            echo
+            echo "$RECURSOS recursos apagados em $(((SECONDS - inicio) / 60)) min. Ficam a base, as imagens e o banco."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  compra:
+    name: compra de teste no ar
+    needs: ambiente
+    if: ${{ !cancelled() && inputs.acao == 'subir' && needs.ambiente.result == 'success' }}
+    # "O Pulumi terminou" não é "a loja funciona": aqui um navegador compra pelo
+    # endereço público, com aprovação e com recusa (a saga desfaz o pedido).
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      URL: ${{ needs.ambiente.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Esta versão responde?
+        run: bash infra/app/scripts/conferir-no-ar.sh "$URL" "$VERSAO"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - name: Comprar (aprovada e recusada)
+        env:
+          E2E_BASE_URL: ${{ env.URL }}
+          E2E_VIDEO: "1"
+        run: npx playwright test tests/e2e/checkout.spec.ts --project=desktop --no-deps --grep "compra aprovada|pagamento recusado"
+
+      - name: Guardar o vídeo da compra
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: compra-na-aws-${{ github.run_id }}
+          path: test-results/
+          retention-days: 90
+          if-no-files-found: ignore
+
+      - run: echo "- **Compra de teste:** aprovada e recusada, pelo endereço público (vídeo nos artefatos)" >> "$GITHUB_STEP_SUMMARY"

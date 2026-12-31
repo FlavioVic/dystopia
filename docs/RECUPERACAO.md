@@ -248,6 +248,64 @@ As contagens batem com o painel (`/admin/pedidos`)? O backup serve. Para
 voltar de verdade, restaure num **branch novo** do Neon (seção 2), não em
 cima da produção, e copie de lá o que faltar.
 
+## 8. Ambiente AWS
+
+O segundo ambiente ([`AWS.md`](AWS.md)). Nada aqui afeta a produção.
+
+**Chegou um alarme por e-mail.** O ponto de partida é o painel `dystopia-aws` e o
+log `/dystopia/aws`, os dois no CloudWatch. Todos têm "dystopia-" no começo do
+nome:
+
+| Alarme | O que quer dizer | O que olhar e fazer |
+|---|---|---|
+| `site-fora-do-ar` | nenhuma tarefa web de pé há 3 minutos | ECS → cluster `dystopia` → `web` → *Events*, e o log `web/`. O ECS já tenta subir outra. Começou depois de um "subir"? Volte a versão (abaixo) |
+| `site-com-erro` | 5 ou mais respostas de erro (5xx) em 5 minutos | O log `web/`. O health check não olha o banco: confira se o Neon está no ar e com cota. Versão nova? Volte |
+| `erro-no-log` | o app registrou um erro | Filtre o log por `{ $.level = "error" }`. Saga parada: `/admin/orquestracao` → *Retomar*. Mensagem na DLQ: corrija a causa e *Reprocessar*, na mesma página |
+| `worker-parado` | o worker não dá sinal há 5 minutos | ECS → `worker` → *Events*, e o log `worker/`. Confira Neon e CloudAMQP. Os pedidos ficam em "processando" e andam quando ele voltar |
+| `payments-parado` | o mesmo, no processo de pagamentos | ECS → `payments` e o log `payments/`. As cobranças esperam na fila |
+
+Alarme de "derrubar" não existe: eles são apagados antes dos serviços.
+
+**Voltar de versão.** Perde: nada (o banco não volta). Leva: alguns minutos
+(estimativa).
+
+1. ECR → `dystopia-web` → copie a tag da versão boa (o commit completo). Ficam
+   só as 3 últimas, e precisa ser uma versão que já tenha `/api/health`.
+2. Actions → **AWS** → `subir`, com a tag em `versao` e **popular** desmarcado.
+3. O workflow confere a versão no ar e refaz as compras de teste. Se der
+   "Versão errada no ar", o ECS não conseguiu subir a pedida e desfez sozinho.
+
+O código volta, o schema não: vale a regra da migration aditiva (seção 1).
+
+**Derrubar travou.** O CloudFront demora a soltar a rede. O workflow já espera
+5 minutos, apaga o security group que ele deixou e tenta de novo. Ficou vermelho
+mesmo assim:
+
+1. Rode `derrubar` outra vez.
+2. Se reclamar da VPC: EC2 → *Security Groups* → apague o que começa com
+   `CloudFront-VPCOrigins-Service-SG` e rode de novo.
+3. Confira que não sobrou serviço no ECS nem load balancer no EC2: são eles que
+   gastam por hora.
+
+**Subir, derrubar e o desligamento da noite falham em "Tem algo de pé?".** O
+token do Pulumi venceu (o atual, em 30/01/2027). Gere outro em
+<https://app.pulumi.com>, troque o secret `PULUMI_ACCESS_TOKEN` no GitHub e rode
+`derrubar`: o ambiente pode ter ficado ligado.
+
+**Stack travada** (*the stack is currently locked*). Um job foi cortado no meio e
+não soltou a trava. Com **nenhum** job do AWS rodando, num terminal com o Pulumi:
+
+```bash
+cd infra/app
+pulumi login             # pede o token
+pulumi stack select aws
+pulumi cancel --yes      # solta a trava
+```
+
+Rode de novo a mesma ação. Se ela reclamar de *pending operations*, o Pulumi não
+sabe se um recurso chegou a existir: rode `pulumi refresh` na mesma pasta, pelo
+CloudShell, que já está logado na AWS.
+
 ## Ensaio
 
 Um plano que nunca rodou é palpite. O que já é exercitado sempre:

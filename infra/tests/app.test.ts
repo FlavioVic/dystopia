@@ -21,6 +21,7 @@ pulumi.runtime.setAllConfig(
     "dystopia-aws:neonOwnerUrl": "postgresql://neondb_owner:senha-do-dono@ep-teste.us-east-2.aws.neon.tech/neondb?sslmode=require",
     "dystopia-aws:rabbitmqUrl": "amqps://usuario:senha@cloudamqp.example/vhost",
     "dystopia-aws:stripePublishableKey": "pk_test_123",
+    "dystopia-aws:version": "0123456789abcdef0123456789abcdef01234567",
     "dystopia-aws:stripeSecretKey": "sk_test_456",
   },
   ["dystopia-aws:neonOwnerUrl", "dystopia-aws:rabbitmqUrl", "dystopia-aws:stripeSecretKey"],
@@ -39,6 +40,7 @@ pulumi.runtime.setMocks(
               mfaEncryptionKey: "chave-mfa",
               seedAdminPassword: "senha-admin",
               workloadBoundaryArn: "arn:aws:iam::123456789012:policy/dystopia-workload-boundary",
+              alertsTopicArn: "arn:aws:sns:us-east-2:123456789012:dystopia-alertas",
             },
           },
         };
@@ -50,6 +52,7 @@ pulumi.runtime.setMocks(
           arn: `arn:aws:mock:${args.type}:${args.name}`,
           name: args.inputs.name ?? args.name,
           dnsName: `${args.name}.elb.amazonaws.com`,
+          arnSuffix: `sufixo/${args.name}`,
           domainName: `${args.name}.cloudfront.net`,
         },
       };
@@ -199,12 +202,19 @@ describe("ambiente AWS: custo", () => {
     assert.deepEqual(named("aws:ecs/cluster:Cluster", "cluster").inputs.settings, [{ name: "containerInsights", value: "disabled" }]);
   });
 
-  it("workers em Fargate Spot; o site em Fargate normal (Spot pode ser interrompido)", () => {
-    const service = (name: string) => named("aws:ecs/service:Service", name).inputs;
-    assert.equal(service("web").launchType, "FARGATE");
-    for (const worker of ["worker", "payments"]) {
-      assert.deepEqual(service(worker).capacityProviderStrategies, [{ capacityProvider: "FARGATE_SPOT", weight: 1 }]);
+  it("uma tarefa por serviço, em Fargate normal (o Spot pode cair no meio da demonstração)", () => {
+    const services = ofType("aws:ecs/service:Service");
+    assert.deepEqual(services.map((service) => service.name).sort(), ["payments", "web", "worker"]);
+    for (const { name, inputs } of services) {
+      assert.equal(inputs.launchType, "FARGATE", name);
+      assert.equal(inputs.desiredCount, 1, name);
     }
+  });
+
+  it("alarmes, métricas próprias e painéis cabem na camada gratuita (10, 10 e 3)", () => {
+    assert.ok(ofType("aws:cloudwatch/metricAlarm:MetricAlarm").length <= 10);
+    assert.ok(ofType("aws:cloudwatch/logMetricFilter:LogMetricFilter").length <= 10);
+    assert.ok(ofType("aws:cloudwatch/dashboard:Dashboard").length <= 3);
   });
 
   it("tudo em ARM (Graviton), logs guardados só 7 dias", () => {
@@ -218,5 +228,48 @@ describe("ambiente AWS: custo", () => {
     assert.ok(named("aws:ecs/taskDefinition:TaskDefinition", "seed"));
     const commands = ofType("command:local:Command").map((resource) => resource.name);
     assert.deepEqual(commands, ["migration"]);
+  });
+});
+
+describe("ambiente AWS: operação", () => {
+  it("o load balancer pergunta só se o web está de pé (não derruba a tarefa por causa do banco)", () => {
+    assert.equal(named("aws:lb/targetGroup:TargetGroup", "web").inputs.healthCheck.path, "/api/health");
+  });
+
+  it("o web sabe a própria versão: é com ela que o deploy confere o que está no ar", () => {
+    assert.equal(envOf("web").APP_VERSION, "0123456789abcdef0123456789abcdef01234567");
+    assert.equal(envOf("web").HOSTNAME, "0.0.0.0");
+  });
+
+  it("versão que não sobe volta sozinha para a anterior", () => {
+    for (const { name, inputs } of ofType("aws:ecs/service:Service")) {
+      assert.deepEqual(inputs.deploymentCircuitBreaker, { enable: true, rollback: true }, name);
+      assert.equal(inputs.waitForSteadyState, true, name);
+    }
+  });
+
+  it("todo alarme avisa por e-mail quando dispara (e só aí: subir o ambiente não enche a caixa)", () => {
+    const alarms = ofType("aws:cloudwatch/metricAlarm:MetricAlarm");
+    assert.deepEqual(alarms.map((alarm) => alarm.inputs.name).sort(), [
+      "dystopia-erro-no-log",
+      "dystopia-payments-parado",
+      "dystopia-site-com-erro",
+      "dystopia-site-fora-do-ar",
+      "dystopia-worker-parado",
+    ]);
+    const topic = ["arn:aws:sns:us-east-2:123456789012:dystopia-alertas"];
+    for (const { name, inputs } of alarms) {
+      assert.deepEqual([inputs.alarmActions, inputs.okActions ?? undefined], [topic, undefined], name);
+    }
+  });
+
+  it("serviço parado conta como problema: nos alarmes de queda, faltar dado dispara", () => {
+    for (const name of ["site-down", "worker-down", "payments-down"]) {
+      assert.equal(named("aws:cloudwatch/metricAlarm:MetricAlarm", name).inputs.treatMissingData, "breaching", name);
+    }
+  });
+
+  it("a VPC origin tem prazo maior que os 15 minutos que a AWS pode levar", () => {
+    assert.deepEqual(named("aws:cloudfront/vpcOrigin:VpcOrigin", "web").inputs.timeouts, { create: "30m", update: "30m", delete: "30m" });
   });
 });

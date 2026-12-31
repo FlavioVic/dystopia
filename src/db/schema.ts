@@ -657,7 +657,7 @@ export const notifications = pgTable(
 // ---------------------------------------------------------------------------
 // Conciliação entre pagamentos e pedidos
 // ---------------------------------------------------------------------------
-// A loja não lê o banco de pagamentos: pede o extrato por mensagem
+// A loja não lê as cobranças no banco de pagamentos: pede o extrato por mensagem
 // (`payments.ledger`), página a página, e guarda a foto aqui enquanto a
 // conversa dura. No fim compara com os pedidos e as sagas, grava as
 // divergências na própria conciliação e apaga a foto.

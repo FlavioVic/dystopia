@@ -8,6 +8,17 @@ test.describe("vitrine", () => {
     await expect(page.getByRole("main").getByRole("link", { name: "Solicitar orçamento" }).first()).toBeVisible();
   });
 
+  test("home leva quem veio testar ao login, com a conta demo à vista e os campos vazios", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("main").getByRole("link", { name: "Testar a demo" }).click();
+    await expect(page).toHaveURL(/\/entrar\?volta=%2Fprodutos$/);
+    const demo = page.getByRole("region", { name: "Conta de demonstração" });
+    await expect(demo.getByText("cliente@dystopia.dev", { exact: true })).toBeVisible();
+    await expect(demo.getByText("cliente123", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("E-mail", { exact: true })).toHaveValue("");
+    await expect(page.getByLabel("Senha", { exact: true })).toHaveValue("");
+  });
+
   test("cabeçalhos de segurança, sem anunciar o framework", async ({ request }) => {
     // /portfolio já ficou de fora do proxy (o nome coincide com a pasta de public/).
     for (const page of ["/portfolio", "/servicos"]) {

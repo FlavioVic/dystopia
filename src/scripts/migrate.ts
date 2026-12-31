@@ -24,13 +24,12 @@ function required(name: string): string {
   return value;
 }
 
-async function ensureDatabase(url: string): Promise<void> {
+/** Cria o banco pela conexão da loja, que já existe: o `postgres` do servidor pode não aceitar o dono (Neon). */
+async function ensureDatabase(url: string, existingUrl: string): Promise<void> {
   const target = new URL(url);
   const name = decodeURIComponent(target.pathname.replace(/^\//, ""));
   if (!/^[a-zA-Z0-9_]+$/.test(name)) throw new Error(`nome de banco inválido: ${name}`);
-  const admin = new URL(url);
-  admin.pathname = "/postgres";
-  const pool = new Pool({ connectionString: admin.toString() });
+  const pool = new Pool({ connectionString: existingUrl });
   try {
     const existing = await pool.query("select 1 from pg_database where datname = $1", [name]);
     if (existing.rowCount === 0) {
@@ -55,7 +54,7 @@ async function migrateDatabase(label: string, url: string, folder: string): Prom
 async function main(): Promise<void> {
   const shop = required("DATABASE_URL");
   const payments = required("PAYMENTS_DATABASE_URL");
-  if (process.env.PAYMENTS_DATABASE_CREATE === "1") await ensureDatabase(payments);
+  if (process.env.PAYMENTS_DATABASE_CREATE === "1") await ensureDatabase(payments, shop);
 
   await migrateDatabase("loja", shop, "drizzle");
   await migrateDatabase("pagamentos", payments, "drizzle-payments");
