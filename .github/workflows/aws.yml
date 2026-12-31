@@ -1,190 +1,32 @@
-# Ambiente AWS (Pulumi): sobe ou derruba o 2º ambiente — a produção é a
-# Vercel. Disparo manual: Actions → AWS → Run workflow. Ver docs/AWS.md.
-#
-# Nenhuma chave da AWS fica guardada no GitHub: o job pede um token OIDC ao
-# GitHub e assume a role criada pela base (infra/bootstrap), que só aceita a
-# `main` deste repositório.
-#
-# Actions de terceiros presas pelo hash do commit (com a versão no
-# comentário): elas rodam com a credencial da AWS, e uma tag pode ser movida
-# para outro código. As do próprio GitHub (actions/*) seguem pela tag.
-
 name: AWS
-
 on:
   workflow_dispatch:
     inputs:
-      acao:
-        description: "subir ou derrubar o ambiente"
-        type: choice
-        options: [subir, derrubar]
-        default: subir
-      popular:
-        description: "popular o banco (APAGA e recria os dados do ambiente AWS) — só no primeiro subir"
-        type: boolean
-        default: false
-
-permissions:
-  contents: read
-  id-token: write
-
-# Um de cada vez: subir e derrubar juntos brigariam pelo mesmo estado.
-concurrency:
-  group: aws
-  cancel-in-progress: false
-
-env:
-  AWS_REGION: us-east-2
-  PULUMI_STACK: aws
-
+      acao: { type: string, default: subir }
+      popular: { type: boolean, default: false }
+permissions: { contents: read }
 jobs:
-  segredos:
-    name: conferir os segredos
-    if: inputs.acao == 'subir'
-    # Primeiro de tudo e em segundos: "popular" apaga o banco, então a string
-    # da produção colada aqui por engano para neste passo.
+  diag:
+    name: diagnostico pulumi
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Banco, fila e Pulumi
-        env:
-          NEON_OWNER_URL: ${{ secrets.AWS_NEON_OWNER_URL }}
-          RABBITMQ_URL: ${{ secrets.AWS_RABBITMQ_URL }}
-          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
-        run: bash infra/app/scripts/conferir-segredos.sh
-
-  imagens:
-    name: imagem ${{ matrix.imagem }} (ARM)
-    needs: segredos
-    if: inputs.acao == 'subir'
-    # Runner ARM nativo (de graça em repositório público): as tarefas rodam
-    # em Graviton, e buildar sem emulação é bem mais rápido.
-    runs-on: ubuntu-24.04-arm
-    # Build com cache: ~5–10 min. Cancelar aqui não deixa nada pela metade
-    # (no máximo uma imagem a mais no ECR).
-    timeout-minutes: 45
-    strategy:
-      matrix:
-        imagem: [web, worker]
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
-        with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - id: ecr
-        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: docker/Dockerfile.${{ matrix.imagem }}
-          platforms: linux/arm64
-          push: true
-          tags: ${{ steps.ecr.outputs.registry }}/dystopia-${{ matrix.imagem }}:${{ github.sha }}
-          cache-from: type=gha,scope=${{ matrix.imagem }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.imagem }}
-
-  ambiente:
-    name: ${{ inputs.acao }} o ambiente
-    needs: imagens
-    # Derrubar não constrói imagem: o job de cima fica "skipped".
-    if: ${{ !cancelled() && (needs.imagens.result == 'success' || inputs.acao == 'derrubar') }}
-    runs-on: ubuntu-latest
-    # Generoso de propósito: só o CloudFront leva ~15 min para propagar ao
-    # subir e outro tanto para desligar ao derrubar. Um job cortado no meio do
-    # `pulumi up`/`destroy` deixa a stack TRAVADA (lock no estado) e operações
-    # pendentes: destrave com `pulumi cancel` (docs/AWS.md › "Job cancelado").
-    timeout-minutes: 90
-    defaults:
-      run:
-        working-directory: infra/app
+    timeout-minutes: 8
     env:
       PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+      PULUMI_SKIP_UPDATE_CHECK: "true"
+    defaults: { run: { working-directory: infra/app } }
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          # Versão do Node: a do `engines` no package.json (a Vercel lê o mesmo campo).
-          node-version-file: package.json
-          cache: npm
-          cache-dependency-path: infra/package-lock.json
-
-      - name: Dependências do Pulumi
-        working-directory: infra
-        run: npm ci
-
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
-        with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Versão da CLI do Pulumi
-        id: pulumi
-        # A mesma do SDK (@pulumi/pulumi) fixado em infra/package.json: os dois
-        # saem juntos, com o mesmo número, e o Dependabot atualiza o SDK. Sem
-        # isto a action instala a "latest" do dia, e o mesmo commit podia
-        # rodar com CLIs diferentes de uma semana para outra.
-        working-directory: infra
-        run: |
-          versao=$(node -p "require('./package.json').dependencies['@pulumi/pulumi']")
-          if ! [[ "$versao" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::@pulumi/pulumi em infra/package.json não é uma versão exata ($versao)."
-            exit 1
-          fi
-          echo "versao=$versao" >> "$GITHUB_OUTPUT"
-
-      - name: Pulumi CLI
-        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
-        with:
-          pulumi-version: ${{ steps.pulumi.outputs.versao }}
-
-      - name: Subir
-        if: inputs.acao == 'subir'
-        env:
-          NEON_OWNER_URL: ${{ secrets.AWS_NEON_OWNER_URL }}
-          RABBITMQ_URL: ${{ secrets.AWS_RABBITMQ_URL }}
-          STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
-          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-          POPULAR: ${{ inputs.popular }}
-        run: |
-          for name in NEON_OWNER_URL RABBITMQ_URL PULUMI_ACCESS_TOKEN; do
-            if [ -z "${!name}" ]; then echo "::error::falta o secret do $name (ver docs/AWS.md)"; exit 1; fi
-          done
-          registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.${AWS_REGION}.amazonaws.com"
-
-          pulumi stack select "$PULUMI_STACK" --create
-          pulumi config set webImage "$registry/dystopia-web:$GITHUB_SHA"
-          pulumi config set workerImage "$registry/dystopia-worker:$GITHUB_SHA"
-          # Segredo pela entrada padrão, nunca como argumento de linha de comando.
-          # Sem o espaço ou a linha em branco que vêm ao colar no GitHub (no
-          # meio não tem: o job "conferir os segredos" recusa).
-          printf %s "$NEON_OWNER_URL" | tr -d '[:space:]' | pulumi config set --secret neonOwnerUrl
-          printf %s "$RABBITMQ_URL" | tr -d '[:space:]' | pulumi config set --secret rabbitmqUrl
-          if [ -n "$STRIPE_PUBLISHABLE_KEY" ]; then pulumi config set stripePublishableKey "$STRIPE_PUBLISHABLE_KEY"; fi
-          if [ -n "$STRIPE_SECRET_KEY" ]; then printf %s "$STRIPE_SECRET_KEY" | pulumi config set --secret stripeSecretKey; fi
-          pulumi config set seed "$POPULAR"
-
-          pulumi up --yes --diff
-
-          {
-            echo "### Ambiente AWS no ar"
-            echo
-            echo "$(pulumi stack output url)"
-            echo
-            echo "Derrube quando terminar: Actions → AWS → Run workflow → derrubar."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Derrubar
-        if: inputs.acao == 'derrubar'
-        run: |
-          pulumi stack select "$PULUMI_STACK"
-          pulumi destroy --yes
-          echo "### Ambiente AWS derrubado (a base e as imagens ficam)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        with: { pulumi-version: 3.283.0 }
+      - run: |
+          set +e
+          n() { echo "::notice::$1"; }
+          n "org padrao: $(pulumi org get-default 2>&1 | tail -1)"
+          export PULUMI_STACK=aws
+          pulumi stack select aws --create >/dev/null 2>&1
+          n "com PULUMI_STACK: $(pulumi config set seed false 2>&1 | tail -1) rc=$?"
+          unset PULUMI_STACK
+          pulumi stack select aws --create >/dev/null 2>&1
+          pulumi config set seed false; n "sem PULUMI_STACK: rc=$?"
+          n "stack atual: $(pulumi stack ls --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).map(x=>x.name+(x.current?"*":"")).join(",")))')"
+          O=$(pulumi stack output --stack FlavioVic-org/dystopia-bootstrap/aws deployRoleArn 2>&1 | tail -1); n "base: $O"
