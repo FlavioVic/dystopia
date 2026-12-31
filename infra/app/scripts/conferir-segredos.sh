@@ -19,8 +19,13 @@ erro() {
 
 : "${AWS_REGION:?}"
 
-# Espaço ou quebra de linha na ponta (de colar) não é erro: o workflow também apara.
-aparar() { printf %s "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
+# Espaço ou linha em branco na ponta (de colar) não é erro: o workflow também tira.
+aparar() {
+  local valor="$1"
+  valor="${valor#"${valor%%[![:space:]]*}"}"
+  valor="${valor%"${valor##*[![:space:]]}"}"
+  printf %s "$valor"
+}
 
 neon="$(aparar "${NEON_OWNER_URL:-}")"
 if [ -z "$neon" ]; then

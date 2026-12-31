@@ -53,11 +53,15 @@ describe("segredos do ambiente AWS", () => {
     }
   });
 
-  it("aceita espaço ou quebra de linha na ponta, que vêm ao colar", () => {
-    assert.equal(
-      conferir({ RABBITMQ_URL: ` ${certos.RABBITMQ_URL}\n`, NEON_OWNER_URL: `${certos.NEON_OWNER_URL}\n` }).status,
-      0,
-    );
+  it("aceita espaço ou linha em branco nas pontas, que vêm ao colar", () => {
+    const { RABBITMQ_URL, NEON_OWNER_URL } = certos;
+    for (const [antes, depois] of [["\n", ""], ["", "\n"], ["\r\n ", " \n\n"]]) {
+      const colados = {
+        RABBITMQ_URL: `${antes}${RABBITMQ_URL}${depois}`,
+        NEON_OWNER_URL: `${antes}${NEON_OWNER_URL}${depois}`,
+      };
+      assert.equal(conferir(colados).status, 0, JSON.stringify([antes, depois]));
+    }
   });
 
   it("diz qual é o defeito do endereço da fila", () => {
