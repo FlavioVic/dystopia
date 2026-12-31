@@ -143,6 +143,11 @@ por OIDC.
 | Secrets | `AWS_NEON_OWNER_URL` | a string do passo 3 |
 | Secrets | `AWS_RABBITMQ_URL` | a URL do CloudAMQP (a mesma da produção; o prefixo `dystopia_aws` separa as filas) |
 
+O workflow confere esses valores antes de começar
+(`infra/app/scripts/conferir-segredos.sh`). O principal: se o banco não estiver
+na região do ambiente, ele para, porque pode ser o da produção, e o primeiro
+"subir" apaga e recria os dados.
+
 `STRIPE_PUBLISHABLE_KEY` e `STRIPE_SECRET_KEY` já existem (são as de teste da
 CI) e o ambiente AWS usa as mesmas.
 
