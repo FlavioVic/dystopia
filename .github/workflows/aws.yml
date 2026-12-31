@@ -164,8 +164,10 @@ jobs:
           pulumi config set webImage "$registry/dystopia-web:$GITHUB_SHA"
           pulumi config set workerImage "$registry/dystopia-worker:$GITHUB_SHA"
           # Segredo pela entrada padrão, nunca como argumento de linha de comando.
-          printf %s "$NEON_OWNER_URL" | pulumi config set --secret neonOwnerUrl
-          printf %s "$RABBITMQ_URL" | pulumi config set --secret rabbitmqUrl
+          # Sem o espaço ou a linha em branco que vêm ao colar no GitHub (no
+          # meio não tem: o job "conferir os segredos" recusa).
+          printf %s "$NEON_OWNER_URL" | tr -d '[:space:]' | pulumi config set --secret neonOwnerUrl
+          printf %s "$RABBITMQ_URL" | tr -d '[:space:]' | pulumi config set --secret rabbitmqUrl
           if [ -n "$STRIPE_PUBLISHABLE_KEY" ]; then pulumi config set stripePublishableKey "$STRIPE_PUBLISHABLE_KEY"; fi
           if [ -n "$STRIPE_SECRET_KEY" ]; then printf %s "$STRIPE_SECRET_KEY" | pulumi config set --secret stripeSecretKey; fi
           pulumi config set seed "$POPULAR"
