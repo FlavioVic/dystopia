@@ -18,14 +18,16 @@ export const SITE_URL = (
 export const CONTACT_EMAIL = "contato.dystopia23@gmail.com";
 
 /**
- * Conta demo do seed. E-mail e senha estão publicados em /sobre para quem
- * visita testar uma compra. Como qualquer pessoa entra nela, ela não segue a
+ * Conta demo do seed. E-mail e senha estão publicados em /entrar e /sobre para
+ * quem visita testar uma compra. Como qualquer pessoa entra nela, ela não segue a
  * regra das outras: fica fora do limite de login por conta
  * (`application/login.ts`), não troca de senha, não é excluída
  * (`application/account-privacy.ts`) e não publica avaliação
  * (`lib/actions/reviews.ts`) — o que ela escrevesse apareceria para todo mundo.
  */
 export const DEMO_ACCOUNT_EMAIL = "cliente@dystopia.dev";
+/** Pública de propósito: a conta não tem poder nenhum além do de um cadastro novo. */
+export const DEMO_ACCOUNT_PASSWORD = "cliente123";
 
 export const isDemoAccount = (email: string): boolean => email === DEMO_ACCOUNT_EMAIL;
 
@@ -34,4 +36,4 @@ export const isDemoAccount = (email: string): boolean => email === DEMO_ACCOUNT_
  * `tests/unit/test-count.test.ts` conta os casos de verdade e falha se este
  * número ficar desatualizado.
  */
-export const TEST_COUNT = 766;
+export const TEST_COUNT = 767;

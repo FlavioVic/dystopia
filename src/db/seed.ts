@@ -16,7 +16,7 @@ import { db } from "./index";
 import { categories, products, productImages, productVariants, users, addresses, coupons, reviews } from "./schema";
 import { sql } from "drizzle-orm";
 import { PRODUCT_PHOTOS } from "@/lib/photo-credits";
-import { DEMO_ACCOUNT_EMAIL } from "@/lib/site";
+import { DEMO_ACCOUNT_EMAIL, DEMO_ACCOUNT_PASSWORD } from "@/lib/site";
 import { recalculateProductRating } from "@/services/reviews";
 import { SEED_CATEGORIES, SEED_PRODUCTS } from "./seed-catalog";
 
@@ -45,7 +45,7 @@ function resolveSeedCredentials(): { adminPassword: string; customerPassword: st
   if (!remote) {
     return {
       adminPassword: process.env.SEED_ADMIN_PASSWORD ?? "admin123",
-      customerPassword: process.env.SEED_CUSTOMER_PASSWORD ?? "cliente123",
+      customerPassword: process.env.SEED_CUSTOMER_PASSWORD ?? DEMO_ACCOUNT_PASSWORD,
       remote,
     };
   }
@@ -62,7 +62,7 @@ function resolveSeedCredentials(): { adminPassword: string; customerPassword: st
   }
   // A conta de cliente é a demo pública (quem visita o portfólio entra com ela);
   // ela não tem poder nenhum além do que um cadastro novo já teria.
-  return { adminPassword, customerPassword: process.env.SEED_CUSTOMER_PASSWORD ?? "cliente123", remote };
+  return { adminPassword, customerPassword: process.env.SEED_CUSTOMER_PASSWORD ?? DEMO_ACCOUNT_PASSWORD, remote };
 }
 
 async function main() {

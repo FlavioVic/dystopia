@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SectionHeading, Sector, buttonPrimary, buttonSecondary, gridCell, gridFrame } from "@/components/Kit";
+import {
+  SectionHeading,
+  Sector,
+  buttonCompact,
+  buttonPrimary,
+  buttonSecondary,
+  gridCell,
+  gridFrame,
+} from "@/components/Kit";
 import { EmblemSting } from "@/components/Logo";
 import { Marquee } from "@/components/Marquee";
 import { PageTransition } from "@/components/PageTransition";
@@ -10,6 +18,7 @@ import { ProductCard } from "@/components/ProductCard";
 import { getFeaturedProducts } from "@/lib/data/products";
 import { PORTFOLIO, PROFILE } from "@/lib/portfolio";
 import { PROCESS, SERVICES, TICKER } from "@/lib/services-catalog";
+import { withReturnPath } from "@/lib/return-path";
 import { canonical } from "@/lib/seo";
 import { LinkPending } from "@/components/LinkPending";
 
@@ -60,6 +69,16 @@ export default async function Home() {
                 </Link>
                 <Link href="/portfolio" className={buttonSecondary}>
                   Ver portfólio
+                </Link>
+              </div>
+            </Reveal>
+            {/* Quem veio avaliar o projeto, não pedir serviço: a tela de entrar
+                mostra a conta demo, e dali a pessoa cai no inventário. */}
+            <Reveal immediate delay={320}>
+              <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-3">
+                <p className="text-sm text-foreground-muted">Veio avaliar o projeto? A conta de teste está pronta.</p>
+                <Link href={withReturnPath("/entrar", "/produtos")} className={buttonCompact}>
+                  Testar a demo <span aria-hidden="true">→</span>
                 </Link>
               </div>
             </Reveal>
