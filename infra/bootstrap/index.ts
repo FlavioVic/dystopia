@@ -123,6 +123,8 @@ new aws.iam.RolePolicy("deploy", {
         Action: [
           "ec2:Describe*",
           "ec2:Get*",
+          // Exigida para criar load balancer: o ELB confere a cota do security group com a permissão de quem pede.
+          "ec2:ValidateSecurityGroupQuotasForInterface",
           "ec2:CreateTags",
           "ec2:DeleteTags",
           "ec2:CreateVpc",
