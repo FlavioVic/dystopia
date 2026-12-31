@@ -53,6 +53,29 @@ describe("segredos do ambiente AWS", () => {
     }
   });
 
+  it("aceita espaço ou quebra de linha na ponta, que vêm ao colar", () => {
+    assert.equal(
+      conferir({ RABBITMQ_URL: ` ${certos.RABBITMQ_URL}\n`, NEON_OWNER_URL: `${certos.NEON_OWNER_URL}\n` }).status,
+      0,
+    );
+  });
+
+  it("diz qual é o defeito do endereço da fila", () => {
+    for (const [valor, motivo] of [
+      ["amqp://u:s@fila.rmq.cloudamqp.com/u", /com s/],
+      [certos.NEON_OWNER_URL, /BANCO/],
+      ["senha-fila", /pedaço/],
+      ["amqps://u:****@fila.rmq.cloudamqp.com/u", /escondida/],
+      ["amqps://u:s@fila.rmq.cloudamqp.com", /vhost/],
+      ["amqps://fila.rmq.cloudamqp.com/u", /falta usuário/],
+      [`${certos.RABBITMQ_URL} ${certos.RABBITMQ_URL}`, /mais de um texto/],
+    ] as const) {
+      const { status, saida } = conferir({ RABBITMQ_URL: valor });
+      assert.equal(status, 1, String(motivo));
+      assert.match(saida, motivo);
+    }
+  });
+
   it("nunca imprime o valor", () => {
     const { saida } = conferir({ RABBITMQ_URL: certos.NEON_OWNER_URL, NEON_OWNER_URL: certos.RABBITMQ_URL });
     assert.doesNotMatch(saida, /senha-certa|senha-fila/);
