@@ -34,12 +34,30 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  AWS_REGION: us-east-1
+  AWS_REGION: us-east-2
   PULUMI_STACK: aws
 
 jobs:
+  segredos:
+    name: conferir os segredos
+    if: inputs.acao == 'subir'
+    # Primeiro de tudo e em segundos: "popular" apaga o banco, então a string
+    # da produção colada aqui por engano para neste passo.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Banco, fila e Pulumi
+        env:
+          NEON_OWNER_URL: ${{ secrets.AWS_NEON_OWNER_URL }}
+          RABBITMQ_URL: ${{ secrets.AWS_RABBITMQ_URL }}
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+        run: bash infra/app/scripts/conferir-segredos.sh
+
   imagens:
     name: imagem ${{ matrix.imagem }} (ARM)
+    needs: segredos
     if: inputs.acao == 'subir'
     # Runner ARM nativo (de graça em repositório público): as tarefas rodam
     # em Graviton, e buildar sem emulação é bem mais rápido.
