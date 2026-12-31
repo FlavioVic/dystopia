@@ -23,7 +23,9 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
     trace: "retain-on-failure",
     /* Vídeo da compra de teste no ambiente AWS (workflow AWS): vira prova do deploy. */
-    video: process.env.E2E_VIDEO === "1" ? "on" : "off",
+    // Gravação para mostrar (workflow AWS): em HD e num ritmo que dá para ver.
+    video: { mode: process.env.E2E_VIDEO === "1" ? "on" : "off", size: { width: 1280, height: 720 } },
+    launchOptions: { slowMo: process.env.E2E_VIDEO === "1" ? 400 : 0 },
     locale: "pt-BR",
   },
   // `setup` faz o login do admin (senha + autenticador) uma vez e guarda a
