@@ -24,7 +24,7 @@ describe("endereço do ambiente AWS", () => {
     const address = "https://d111111abcdef8.cloudfront.net";
     let up = true;
     const fetchMock = mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
-      if (!url.startsWith(address)) return new Response(`${address}\n`);
+      if (url !== `${address}/api/health`) return new Response(`${address}\n`);
       assert.equal(init.cache, "no-store");
       if (!up) throw new TypeError("fetch failed");
       return new Response("ok");
