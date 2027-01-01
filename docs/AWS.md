@@ -8,7 +8,7 @@
 - **Como ver funcionando:** em [dystopia-fv.vercel.app/aws](https://dystopia-fv.vercel.app/aws)
   ou na seção "Prova", logo abaixo. Para ligar, o dono roda o workflow **AWS**
   no GitHub Actions.
-- **Desliga sozinho** à 00:17 de Brasília, para ninguém esquecer ligado.
+- **Desliga sozinho** de madrugada, para ninguém esquecer ligado.
 
 ## Prova
 
@@ -197,9 +197,9 @@ Tudo em Actions → **AWS** → Run workflow.
 
   Conte uns 25 minutos, quase tudo esperando o CloudFront.
 - **Derrubar:** `derrubar`. Some tudo o que gasta por hora; ficam a base, as
-  imagens e o banco. Toda noite, à 00:17 de Brasília, isso roda sozinho. O
-  GitHub pode atrasar o horário, e desliga agendamentos de repositório público
-  parado há 60 dias.
+  imagens e o banco. Toda madrugada isso roda sozinho, com uma tentativa
+  por hora de 00:17 a 08:17 de Brasília, porque o GitHub atrasa e pula horários.
+  Ele também desliga agendamentos de repositório público parado há 60 dias.
 - **Voltar de versão:** `subir`, com o commit completo (40 caracteres) no campo
   `versao`. Usa a imagem que já está no ECR, que guarda as 3 últimas. Passo a
   passo em [`RECUPERACAO.md`](RECUPERACAO.md#8-ambiente-aws).
